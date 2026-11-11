@@ -8,3 +8,8 @@ data/
 *.pcap
 *.pcap.zst
 *.npz
+data_local/
+*.pcap.gz
+*.part
+results/*.zip
+*_quick*

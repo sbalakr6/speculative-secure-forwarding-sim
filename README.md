@@ -173,6 +173,10 @@ Every result in this repository was produced by the simulator on a single cloud 
 
 No NIC, FPGA, P4 switch, DPI engine or mini PC (for example a GMKtec) was used. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies. A GMKtec-based hardware testbed is planned (see Section 7.2 of the paper outline). Its 2.5GbE ports cannot replay the CME, NYSE or Eurex microbursts at line rate, so those venues need a 10GbE port.
 
+## Full 10-minute replays on your own machine
+
+`python -m experiments.run_full_local` downloads, extracts and replays the five captures that were limited to their busiest 60 s, this time over the full 600 s, and packages aggregate results with machine details. See [LOCAL_RUN.md](LOCAL_RUN.md) for Windows 11 steps.
+
 ## Repository layout
 
 ```
@@ -187,6 +191,7 @@ experiments/
   run_all.py           E1-E6
   make_results.py      results/RESULTS.md
   make_real.py         real-capture tables and figure
+  run_full_local.py    full 600 s replays on a local machine
   make_diagrams.py     Figure 1 (SSF flow) and Figure 2 (evaluation pipeline)
 tests/test_model.py    bound and gate property tests
 results/, figures/     generated outputs
