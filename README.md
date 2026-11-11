@@ -156,6 +156,23 @@ python -m experiments.make_real
 
 Licensing: the PCAPs are Databento samples of CME, Nasdaq, NYSE, Eurex and IEX data. IEX historical data is also subject to the [IEX Historical Data Terms of Use](https://iextrading.com/trading/market-data/). This repository stores only aggregate results, never raw packets or per-packet metadata. Check the [Databento PCAP terms](https://databento.com/pcaps) and each venue's redistribution rules before publishing derived traces.
 
+## Flow diagrams
+
+Regenerate with `python -m experiments.make_diagrams` (matplotlib only).
+
+- [`figures/ssf_flow.png`](figures/ssf_flow.png): Figure 1, the packet, verdict and order flow (classifier, backlog guard, speculative fast path, off-path inspection, commit watermark, egress commit gate, containment ladder).
+- [`figures/eval_pipeline.png`](figures/eval_pipeline.png): Figure 2, the evaluation pipeline from Databento PCAPs to bound checks, including the machine used.
+
+## Test environment
+
+Every result in this repository was produced by the simulator on a single cloud VM, not on dedicated hardware:
+
+- KVM guest, 2 vCPU Intel Xeon Processor @ 2.90 GHz (Ice Lake-class, AVX-512), 7,957 MiB RAM, 20 GB disk
+- Ubuntu 26.04.1 LTS, kernel 6.1.155; Python 3.14.8, NumPy 2.5.4, pandas 3.1.1, matplotlib 3.11.2, zstandard 0.25.0
+- Single-threaded runs; one 60 s Nasdaq replay (one seed, one throughput, five modes, no flood) takes about 12 s
+
+No NIC, FPGA, P4 switch, DPI engine or mini PC (for example a GMKtec) was used. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies. A GMKtec-based hardware testbed is planned (see Section 7.2 of the paper outline). Its 2.5GbE ports cannot replay the CME, NYSE or Eurex microbursts at line rate, so those venues need a 10GbE port.
+
 ## Repository layout
 
 ```
@@ -169,6 +186,8 @@ ssf_sim/
 experiments/
   run_all.py           E1-E6
   make_results.py      results/RESULTS.md
+  make_real.py         real-capture tables and figure
+  make_diagrams.py     Figure 1 (SSF flow) and Figure 2 (evaluation pipeline)
 tests/test_model.py    bound and gate property tests
 results/, figures/     generated outputs
 ```
