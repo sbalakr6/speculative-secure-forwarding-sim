@@ -165,13 +165,21 @@ Regenerate with `python -m experiments.make_diagrams` (matplotlib only).
 
 ## Test environment
 
-Every result in this repository was produced by the simulator on a single cloud VM, not on dedicated hardware:
+Every result in this repository was produced by the simulator on a single cloud VM (the Perplexity Computer cloud sandbox), not on dedicated hardware:
 
 - KVM guest, 2 vCPU Intel Xeon Processor @ 2.90 GHz (Ice Lake-class, AVX-512), 7,957 MiB RAM, 20 GB disk
 - Ubuntu 26.04.1 LTS, kernel 6.1.155; Python 3.14.8, NumPy 2.5.4, pandas 3.1.1, matplotlib 3.11.2, zstandard 0.25.0
 - Single-threaded runs; one 60 s Nasdaq replay (one seed, one throughput, five modes, no flood) takes about 12 s
 
 No NIC, FPGA, P4 switch, DPI engine or mini PC (for example a GMKtec) was used. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies. A GMKtec-based hardware testbed is planned (see Section 7.2 of the paper outline). Its 2.5GbE ports cannot replay the CME, NYSE or Eurex microbursts at line rate, so those venues need a 10GbE port.
+
+## Proof-of-concept functional test report
+
+`results/POC_TEST_REPORT.md` packages the results as nine functional test cases (TC-01 to TC-09: feed decoding, Theorems 1 to 3, guard fallback under flood, fast path, containment against out-of-band IDS, admission, determinism). Each has a pass criterion that is checked automatically against the result files. All nine pass on the 11 real-timing runs. The report also states one criterion revised after the first run (TC-05) and two observed design gaps. It is a functional proof of concept on Perplexity cloud resources, not a hardware or performance test.
+
+```bash
+python -m experiments.make_poc_report   # needs the per-packet metadata in ../data for TC-09
+```
 
 ## Full 600 s replays (all five 60 s cases re-run over the whole file)
 
@@ -221,6 +229,7 @@ experiments/
   run_full_local.py    optional: download + full 600 s replays on another machine
   make_full600.py      60 s vs 600 s comparison
   make_diagrams.py     Figure 1 (SSF flow) and Figure 2 (evaluation pipeline)
+  make_poc_report.py   proof-of-concept functional test report (TC-01 to TC-09)
 tests/test_model.py    bound and gate property tests
 results/, figures/     generated outputs
 ```
