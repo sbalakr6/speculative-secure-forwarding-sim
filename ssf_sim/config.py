@@ -41,6 +41,7 @@ class Params:
     T_pipe_us: float = 1.5                  # fixed pipeline latency T
     inspect_gbps: float = 0.0               # if > 0, service time = frame bytes * 8 / throughput
                                             # (used for real PCAP replay; R is then ignored)
+    inspect_pkt_us: float = 0.0             # fixed per-packet inspection cost added to byte time
     attack_len: int = 200                   # synthetic attack frame size (bytes)
     flood_len: int = 1000                   # synthetic flood frame size (bytes)
     default_len: int = 625                  # synthetic benign frame size (bytes)

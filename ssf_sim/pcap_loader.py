@@ -1,9 +1,14 @@
-"""Read Databento raw PCAPs (.pcap or .pcap.zst) of CME Globex MDP 3.0 multicast traffic.
+"""Read Databento raw PCAPs (.pcap or .pcap.zst) of exchange multicast traffic.
+
+Supported framing (proto argument):
+  "mdp3"      : CME Globex MDP 3.0, MsgSeqNum = first 4 bytes of UDP payload (little endian)
+  "moldudp64" : Nasdaq TotalView-ITCH over MoldUDP64, sequence = payload bytes 10..18 (big endian)
+
 
 Extracts, per UDP packet:
   ts_ns   : capture timestamp (ns since epoch, Databento PTP hardware timestamp)
   chan    : index of the (multicast group, UDP port) pair = one MDP 3.0 channel feed
-  seq     : MDP 3.0 binary packet header MsgSeqNum (first 4 bytes of UDP payload, little endian)
+  seq     : packet sequence number from the feed framing header (see proto)
   length  : captured frame length (bytes)
 
 Only metadata is extracted. Payload bytes are never stored, and no raw data is written
@@ -25,7 +30,7 @@ def _open(path):
     return f
 
 
-def read_pcap(path, max_packets=None, chunk=1 << 24, start_ns=None, end_ns=None):
+def read_pcap(path, max_packets=None, chunk=1 << 24, start_ns=None, end_ns=None, proto="mdp3"):
     r = _open(path)
     gh = r.read(24)
     magic = gh[:4]
@@ -38,7 +43,12 @@ def read_pcap(path, max_packets=None, chunk=1 << 24, start_ns=None, end_ns=None)
     buf = b""
     n = 0
     unpack_rec = struct.Struct("<IIII").unpack_from
-    unpack_seq = struct.Struct("<I").unpack_from
+    if proto == "mdp3":
+        unpack_seq, s_off, s_len = struct.Struct("<I").unpack_from, 8, 4
+    elif proto == "moldudp64":
+        unpack_seq, s_off, s_len = struct.Struct(">Q").unpack_from, 18, 8
+    else:
+        raise ValueError(f"unknown proto {proto}")
     done = False
     while not done:
         data = r.read(chunk)
@@ -78,14 +88,14 @@ def read_pcap(path, max_packets=None, chunk=1 << 24, start_ns=None, end_ns=None)
                 c = groups[key] = len(groups)
             ts_a.append(t)
             ch_a.append(c)
-            sq_a.append(unpack_seq(mv, u + 8)[0] if cl >= u + 12 - p else 0)
+            sq_a.append(unpack_seq(mv, u + s_off)[0] if cl >= u + s_off + s_len - p else 0)
             ln_a.append(ol)
             n += 1
             if max_packets and n >= max_packets:
                 done = True
                 break
         ts_l.append(np.array(ts_a, np.int64)); ch_l.append(np.array(ch_a, np.int16))
-        sq_l.append(np.array(sq_a, np.uint32)); ln_l.append(np.array(ln_a, np.uint16))
+        sq_l.append(np.array(sq_a, np.uint64)); ln_l.append(np.array(ln_a, np.uint16))
         buf = bytes(mv[off:])
         del mv
     names = {v: f"{'.'.join(map(str, k[0]))}:{k[1]}" for k, v in groups.items()}

@@ -27,3 +27,18 @@ def test_read_ns_pcap(tmp_path):
     assert r["seq"].tolist() == [7, 9, 8]
     assert np.all(r["length"] == len(pk[0][2]))
     assert r["channels"][0] == "224.0.31.1:14310"
+
+
+def test_read_moldudp64_vlan(tmp_path):
+    gh = b"\x4d\x3c\xb2\xa1" + struct.pack("<HHiIII", 2, 4, 0, 0, 65535, 1)
+    payload = b"000010059B" + struct.pack(">QH", 14757701, 1) + b"\x00" * 20
+    udp = struct.pack(">HHHH", 26477, 26477, 8 + len(payload), 0) + payload
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0,
+                     bytes([206, 200, 127, 138]), bytes([233, 54, 12, 111])) + udp
+    fr = b"\x01\x00\x5e\x36\x0c\x6f" + b"\x02" * 6 + b"\x81\x00\x00\x8d\x08\x00" + ip
+    f = tmp_path / "m.pcap"
+    f.write_bytes(gh + struct.pack("<IIII", 3, 7, len(fr), len(fr)) + fr)
+    r = read_pcap(str(f), proto="moldudp64")
+    assert r["seq"].tolist() == [14757701]
+    assert r["channels"][0] == "233.54.12.111:26477"
+    assert r["ts_ns"].tolist() == [3_000_000_007]

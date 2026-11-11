@@ -29,8 +29,10 @@ def main():
          "(capture timestamps, frame sizes, and multicast channels are real). Attacks, the detector, "
          "containment, order generation, the AODPI baseline, and floods are modeled exactly as in the "
          "synthetic runs. Inspection service time = frame bytes x 8 / DPI throughput, swept in Gbps. "
-         "Times are in microseconds. Means over 3 seeds (seeds vary only the modeled parts).", ""]
-    labels = sorted(os.path.basename(f)[:-12] for f in glob.glob(os.path.join(RES, "*_summary.csv")))
+         "The same applies to the Nasdaq TotalView-ITCH (MoldUDP64) capture. Times are in microseconds. Means over seeds (3 for the CME Sunday open, 2 for the 60 s windows); seeds vary only the modeled parts.", ""]
+    allx = sorted(os.path.basename(f)[:-12] for f in glob.glob(os.path.join(RES, "*_summary.csv")))
+    sens = [x for x in allx if "_pkt" in x]
+    labels = [x for x in allx if "_pkt" not in x]
     fig, axes = plt.subplots(1, len(labels), figsize=(6 * len(labels), 4.2), squeeze=False)
     for ax, lab in zip(axes[0], labels):
         s = pd.read_csv(os.path.join(RES, f"{lab}_summary.csv"))
@@ -82,6 +84,22 @@ def main():
         ax.set_xticks(sorted(g.gbps.unique())); ax.set_xticklabels([f"{v:g}" for v in sorted(g.gbps.unique())])
         ax.set_xlabel("DPI throughput (Gbps)"); ax.set_ylabel("Market-data p99 added latency (us)")
         ax.set_title(lab.replace("_", " ")); ax.grid(alpha=0.3); ax.legend(fontsize=8)
+    if sens:
+        o += ["## Sensitivity: fixed per-packet inspection cost", "",
+              "Same runs (1 seed, no flood) with 0.5 us added to every packet's inspection time "
+              "(about a 2 Mpps engine limit). This is an assumed value, not a measured engine.", ""]
+        rows = []
+        for lab in sens:
+            s2 = pd.read_csv(os.path.join(RES, f"{lab}_summary.csv"))
+            a2 = pd.read_csv(os.path.join(RES, f"{lab}_attacks.csv"))
+            g2 = s2[s2["mode"].isin(["inline", "ssf"])].groupby(["gbps", "mode"]).mean(numeric_only=True)["md_p99"].unstack()
+            d2 = a2[(a2["mode"] == "ssf") & a2.detected & (a2.delivered_mal > 0)]
+            lag = s2[s2["mode"] == "ssf"].groupby("gbps").agg(lag=("spec_lag_max", "max"), bnd=("spec_lag_bound_thm2", "min"))
+            for gb, r in g2.iterrows():
+                rows.append(dict(capture=lab, gbps=gb, inline_p99=r["inline"], ssf_p99=r["ssf"],
+                                 thm1_viol=int((d2[d2.gbps == gb].W_us > d2[d2.gbps == gb].W_max_thm1 + 1e-9).sum()),
+                                 thm2_holds=bool(lag.loc[gb, "lag"] <= lag.loc[gb, "bnd"] + 1e-9)))
+        o += [md(pd.DataFrame(rows), "{:.3f}"), ""]
     fig.tight_layout(); fig.savefig(os.path.join(FIG, "real_md_p99_vs_gbps.png"), dpi=150)
     with open(os.path.join(RES, "REAL_RESULTS.md"), "w") as fh:
         fh.write("\n".join(o))

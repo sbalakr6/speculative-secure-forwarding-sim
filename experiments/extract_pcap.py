@@ -1,6 +1,6 @@
 """Extract packet metadata (timestamp, length, channel, MDP3 sequence) from a Databento PCAP.
 
-  python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz
+  python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz [mdp3|moldudp64]
 
 Also prints feed statistics. Only metadata is kept; payloads are discarded.
 """
@@ -26,7 +26,8 @@ def stats(ts_ns, length, chan, seq):
 
 if __name__ == "__main__":
     src, dst = sys.argv[1], sys.argv[2]
-    pk = read_pcap(src)
+    proto = sys.argv[3] if len(sys.argv) > 3 else "mdp3"
+    pk = read_pcap(src, proto=proto)
     names = np.array([pk["channels"][i] for i in range(len(pk["channels"]))])
     np.savez_compressed(dst, ts_ns=pk["ts_ns"], chan=pk["chan"], seq=pk["seq"], length=pk["length"], names=names)
     for k, v in stats(pk["ts_ns"], pk["length"], pk["chan"], pk["seq"]).items():

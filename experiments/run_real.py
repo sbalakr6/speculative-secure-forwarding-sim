@@ -42,6 +42,8 @@ def main():
     ap.add_argument("--gbps", default="0.5,1,2,5,10")
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--attacks_per_s", type=float, default=0.5)
+    ap.add_argument("--pkt_us", type=float, default=0.0, help="fixed per-packet inspection cost (us)")
+    ap.add_argument("--no_flood", action="store_true")
     args = ap.parse_args()
     os.makedirs(RES, exist_ok=True)
 
@@ -53,21 +55,23 @@ def main():
     S, R = [], []
     for g in [float(x) for x in args.gbps.split(",")]:
         for sd in range(args.seeds):
-            p = Params(seed=sd, duration_us=dur, inspect_gbps=g, n_attacks=n_att)
+            p = Params(seed=sd, duration_us=dur, inspect_gbps=g, n_attacks=n_att, inspect_pkt_us=args.pkt_us)
             s, r = run(p, base_arrivals=a, base_lengths=ln, base_channels=ch)
             for x in s + r:
-                x.update(capture=args.label, gbps=g)
+                x.update(capture=args.label, gbps=g, pkt_us=args.pkt_us)
             S += s; R += r
             print(f"  {g} Gbps seed {sd} done", flush=True)
         # flood: 1 s at 1.5x inspection capacity (1000-byte frames), mid-capture
-        cap_pps_us = g * 1_000.0 / (8.0 * 1_000)
+        if args.no_flood:
+            continue
+        cap_pps_us = 1.0 / (1000 * 8.0 / (g * 1_000.0) + args.pkt_us)
         fs = dur / 2
         for sd in range(args.seeds):
-            p = Params(seed=sd, duration_us=dur, inspect_gbps=g, n_attacks=n_att,
+            p = Params(seed=sd, duration_us=dur, inspect_gbps=g, n_attacks=n_att, inspect_pkt_us=args.pkt_us,
                        flood_rate=1.5 * cap_pps_us, flood_window_us=(fs, fs + 1e6))
             s, r = run(p, modes=("inline", "oob", "ssf"), base_arrivals=a, base_lengths=ln, base_channels=ch)
             for x in s + r:
-                x.update(capture=args.label, gbps=g, scenario="flood")
+                x.update(capture=args.label, gbps=g, pkt_us=args.pkt_us, scenario="flood")
             S += s; R += r
     ds, dr = pd.DataFrame(S), pd.DataFrame(R)
     ds["scenario"] = ds.get("scenario", pd.Series(index=ds.index, dtype=object)).fillna("normal")

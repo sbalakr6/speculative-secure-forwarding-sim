@@ -1,6 +1,6 @@
 # Real CME Packet-Timing Replay Results
 
-Benign traffic is replayed from Databento sample PCAPs of CME Globex MDP 3.0 multicast (capture timestamps, frame sizes, and multicast channels are real). Attacks, the detector, containment, order generation, the AODPI baseline, and floods are modeled exactly as in the synthetic runs. Inspection service time = frame bytes x 8 / DPI throughput, swept in Gbps. Times are in microseconds. Means over 3 seeds (seeds vary only the modeled parts).
+Benign traffic is replayed from Databento sample PCAPs of CME Globex MDP 3.0 multicast (capture timestamps, frame sizes, and multicast channels are real). Attacks, the detector, containment, order generation, the AODPI baseline, and floods are modeled exactly as in the synthetic runs. Inspection service time = frame bytes x 8 / DPI throughput, swept in Gbps. The same applies to the Nasdaq TotalView-ITCH (MoldUDP64) capture. Times are in microseconds. Means over seeds (3 for the CME Sunday open, 2 for the 60 s windows); seeds vary only the modeled parts.
 
 ## cme_cash_open_60s
 
@@ -163,3 +163,119 @@ SSF, detected attacks with at least one delivered malicious packet: n = 4338, vi
 |---|---|---|
 | SSF (full) | 1050 | 803 |
 | SSF (no gate) | 1050 | 1050 |
+
+## nasdaq_open_60s
+
+### Market-data latency vs. DPI throughput
+
+| DPI Gbps | mode | mean DPI util | MD p50 | MD p99 | MD p99.9 | order added p99 | speculative share |
+|---|---|---|---|---|---|---|---|
+| 0.100 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 0.100 | Inline DPI | 0.439 | 178.299 | 3514134.075 | 3530499.044 | 3522555.839 | 0.000 |
+| 0.100 | Out-of-band IDS | 0.439 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 0.100 | SSF (full) | 0.439 | 178.298 | 3514134.074 | 3530499.043 | 3522555.839 | 0.401 |
+| 0.250 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 0.250 | Inline DPI | 0.176 | 5.128 | 337637.542 | 356125.641 | 355023.883 | 0.000 |
+| 0.250 | Out-of-band IDS | 0.176 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 0.250 | SSF (full) | 0.176 | 0.300 | 337637.436 | 356125.641 | 355023.926 | 0.772 |
+| 0.500 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 0.500 | Inline DPI | 0.088 | 3.464 | 42.769 | 511.622 | 73.795 | 0.000 |
+| 0.500 | Out-of-band IDS | 0.088 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 0.500 | SSF (full) | 0.088 | 0.300 | 42.757 | 511.620 | 74.612 | 0.968 |
+| 1.000 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 1.000 | Inline DPI | 0.044 | 2.632 | 14.069 | 15.939 | 13.592 | 0.000 |
+| 1.000 | Out-of-band IDS | 0.044 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 1.000 | SSF (full) | 0.044 | 0.300 | 0.300 | 0.300 | 9.897 | 1.000 |
+| 2.000 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 2.000 | Inline DPI | 0.022 | 2.216 | 7.840 | 8.303 | 7.444 | 0.000 |
+| 2.000 | Out-of-band IDS | 0.022 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 2.000 | SSF (full) | 0.022 | 0.300 | 0.300 | 0.300 | 3.563 | 1.000 |
+| 5.000 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 5.000 | Inline DPI | 0.009 | 1.966 | 4.197 | 4.229 | 3.825 | 0.000 |
+| 5.000 | Out-of-band IDS | 0.009 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 5.000 | SSF (full) | 0.009 | 0.300 | 0.300 | 0.300 | 0.666 | 1.000 |
+| 10.000 | AODPI (simplified) | 0.000 | 0.500 | 0.500 | 0.500 | 0.200 | 0.000 |
+| 10.000 | Inline DPI | 0.004 | 1.883 | 2.994 | 3.014 | 2.617 | 0.000 |
+| 10.000 | Out-of-band IDS | 0.004 | 0.300 | 0.300 | 0.300 | 0.000 | 1.000 |
+| 10.000 | SSF (full) | 0.004 | 0.300 | 0.300 | 0.300 | 0.270 | 1.000 |
+
+### Theorem 1 (exposure window) check
+
+SSF, detected attacks with at least one delivered malicious packet: n = 1588, violations = 0, max W/W_max = 0.997, mean = 0.437.
+
+| gbps | n | max_W | max_bound | max_ratio |
+|---|---|---|---|---|
+| 0.10 | 213.00 | 3518617.53 | 3537480.97 | 0.99 |
+| 0.25 | 226.00 | 359643.49 | 360889.69 | 1.00 |
+| 0.50 | 229.00 | 4277.00 | 5395.82 | 0.79 |
+| 1.00 | 230.00 | 4275.40 | 4330.44 | 0.99 |
+| 2.00 | 230.00 | 4274.60 | 4314.89 | 0.99 |
+| 5.00 | 230.00 | 4274.12 | 4309.89 | 0.99 |
+| 10.00 | 230.00 | 4273.96 | 4308.35 | 0.99 |
+
+### Theorem 2 (verification-lag) check
+
+| scenario | gbps | lag_max | bound | spec_frac | holds |
+|---|---|---|---|---|---|
+| flood | 0.100 | 141.553 | 142.940 | 0.377 | True |
+| flood | 0.250 | 65.503 | 70.076 | 0.731 | True |
+| flood | 0.500 | 45.618 | 45.788 | 0.905 | True |
+| flood | 1.000 | 28.514 | 33.644 | 0.902 | True |
+| flood | 2.000 | 22.329 | 27.572 | 0.840 | True |
+| flood | 5.000 | 22.587 | 23.929 | 0.697 | True |
+| flood | 10.000 | 22.212 | 22.714 | 0.542 | True |
+| normal | 0.100 | 141.553 | 142.940 | 0.401 | True |
+| normal | 0.250 | 65.503 | 70.076 | 0.772 | True |
+| normal | 0.500 | 45.618 | 45.788 | 0.968 | True |
+| normal | 1.000 | 22.857 | 33.644 | 1.000 | True |
+| normal | 2.000 | 9.393 | 27.572 | 1.000 | True |
+| normal | 5.000 | 4.392 | 23.929 | 1.000 | True |
+| normal | 10.000 | 2.848 | 22.714 | 1.000 | True |
+
+### Flood (1 s at 1.5x DPI capacity, mid-capture)
+
+| gbps | mode | mal_delivered | md_p99 | md_p99_flood | degraded |
+|---|---|---|---|---|---|
+| 0.10 | Inline DPI | 764.00 | 3514134.08 | 989568.59 | 1.00 |
+| 0.10 | Out-of-band IDS | 1487.00 | 0.30 | 0.30 | 0.00 |
+| 0.10 | SSF (full) | 821.50 | 3514134.07 | 989568.59 | 1.00 |
+| 0.25 | Inline DPI | 764.00 | 392487.17 | 693490.33 | 1.00 |
+| 0.25 | Out-of-band IDS | 1280.50 | 0.30 | 0.30 | 0.00 |
+| 0.25 | SSF (full) | 1034.00 | 392486.96 | 693490.33 | 1.00 |
+| 0.50 | Inline DPI | 764.00 | 299439.72 | 593886.28 | 1.00 |
+| 0.50 | Out-of-band IDS | 1136.00 | 0.30 | 0.30 | 0.00 |
+| 0.50 | SSF (full) | 1103.00 | 299439.47 | 593886.28 | 1.00 |
+| 1.00 | Inline DPI | 764.00 | 255812.95 | 543715.02 | 1.00 |
+| 1.00 | Out-of-band IDS | 1068.50 | 0.30 | 0.30 | 0.00 |
+| 1.00 | SSF (full) | 1045.50 | 255812.71 | 543715.02 | 1.00 |
+| 2.00 | Inline DPI | 764.00 | 233691.37 | 518392.71 | 1.00 |
+| 2.00 | Out-of-band IDS | 1054.00 | 0.30 | 0.30 | 0.00 |
+| 2.00 | SSF (full) | 1032.00 | 233690.68 | 518392.71 | 1.00 |
+| 5.00 | Inline DPI | 764.00 | 219491.75 | 502868.74 | 1.00 |
+| 5.00 | Out-of-band IDS | 1041.50 | 0.30 | 0.30 | 0.00 |
+| 5.00 | SSF (full) | 1023.50 | 219491.59 | 502868.74 | 1.00 |
+| 10.00 | Inline DPI | 764.00 | 214994.72 | 497752.34 | 1.00 |
+| 10.00 | Out-of-band IDS | 1038.00 | 0.30 | 0.30 | 0.00 |
+| 10.00 | SSF (full) | 1020.00 | 214994.39 | 497752.34 | 1.00 |
+
+### Commit gate (orders tainted by detected attacks, all Gbps and seeds)
+
+| mode | tainted_det | released |
+|---|---|---|
+| SSF (full) | 1695 | 1286 |
+| SSF (no gate) | 1695 | 1695 |
+
+## Sensitivity: fixed per-packet inspection cost
+
+Same runs (1 seed, no flood) with 0.5 us added to every packet's inspection time (about a 2 Mpps engine limit). This is an assumed value, not a measured engine.
+
+| capture | gbps | inline_p99 | ssf_p99 | thm1_viol | thm2_holds |
+|---|---|---|---|---|---|
+| cme_cash_open_60s_pkt0.5us | 1.000 | 33012.250 | 33012.250 | 0 | True |
+| cme_cash_open_60s_pkt0.5us | 2.000 | 304.846 | 304.846 | 0 | True |
+| cme_cash_open_60s_pkt0.5us | 5.000 | 6.144 | 0.300 | 0 | True |
+| cme_cash_open_60s_pkt0.5us | 10.000 | 3.980 | 0.300 | 0 | True |
+| nasdaq_open_60s_pkt0.5us | 1.000 | 15.263 | 0.300 | 0 | True |
+| nasdaq_open_60s_pkt0.5us | 2.000 | 8.340 | 0.300 | 0 | True |
+| nasdaq_open_60s_pkt0.5us | 5.000 | 4.716 | 0.300 | 0 | True |
+| nasdaq_open_60s_pkt0.5us | 10.000 | 3.508 | 0.300 | 0 | True |

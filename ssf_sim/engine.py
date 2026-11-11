@@ -76,7 +76,7 @@ def simulate(p, mode, pk, attacks, rd):
     n = a.size
     f0 = p.fast_path_us
     if p.inspect_gbps > 0:
-        svc = pk["length"].astype(float) * 8.0 / (p.inspect_gbps * 1_000.0)
+        svc = pk["length"].astype(float) * 8.0 / (p.inspect_gbps * 1_000.0) + p.inspect_pkt_us
     else:
         svc = np.full(n, 1.0 / p.R)
     s_max = float(svc.max()) if n else 0.0
