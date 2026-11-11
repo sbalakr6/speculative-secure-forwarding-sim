@@ -1,0 +1,123 @@
+"""SSF Phase 0 commit gate + mock order gateway (runs inside the consumer namespace).
+
+Reads market data from the consumer interface with an AF_PACKET socket. Every K-th benign UDP frame,
+and every attack frame (source 10.66.0.0/16, ground truth used only to label orders), "derives" an
+order. Each order is held for --hold-us microseconds and then released (written to the log as sent
+to the exchange), unless an invalidation for its source IP arrives first, in which case it is
+blocked. With --hold-us 0 the gate is disabled (the "ssf-nogate" mode).
+
+Phase 0 gate is time-based: the hold is the verification-lag bound Delta (Theorem 2) measured for
+this inspection pipeline. A per-packet verdict watermark needs a custom inspector (Phase 1).
+
+  python3 gate.py --iface cons0 --sock /run/ssf-phase0/gate.sock --hold-us 2000 --every 1000 --log X
+"""
+import argparse
+import collections
+import json
+import os
+import select
+import signal
+import socket
+import struct
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pcapio import udp_view  # noqa: E402
+
+ETH_P_ALL = 0x0003
+SOL_PACKET = 263
+PACKET_STATISTICS = 6
+SO_RCVBUFFORCE = 33
+PACKET_OUTGOING = 4
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--iface", default="cons0")
+    ap.add_argument("--sock", required=True)
+    ap.add_argument("--hold-us", type=float, default=2000.0)
+    ap.add_argument("--every", type=int, default=1000, help="one benign order per this many frames")
+    ap.add_argument("--log", required=True)
+    a = ap.parse_args()
+
+    p = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(ETH_P_ALL))
+    try:
+        p.setsockopt(socket.SOL_SOCKET, SO_RCVBUFFORCE, 1 << 26)
+    except OSError:
+        p.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
+    p.bind((a.iface, 0))
+    p.setblocking(False)
+    if os.path.exists(a.sock):
+        os.unlink(a.sock)
+    inv = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    inv.bind(a.sock)
+    os.chmod(a.sock, 0o666)
+    inv.setblocking(False)
+
+    hold = int(a.hold_us * 1000)
+    held = collections.deque()  # (release_ns, created_ns, src, tainted)
+    invalid = {}
+    st = collections.Counter()
+    tainted_log = []
+    stop = {"v": False}
+    signal.signal(signal.SIGTERM, lambda *_: stop.update(v=True))
+    signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
+    n = 0
+
+    def release(now):
+        while held and held[0][0] <= now:
+            _r, c, src, t = held.popleft()
+            if src in invalid and invalid[src] <= now:
+                st["blocked_tainted" if t else "blocked_benign"] += 1
+                if t:
+                    tainted_log.append({"src_ip": src, "created_ns": c, "outcome": "blocked", "t_ns": now})
+                continue
+            st["released_tainted" if t else "released_benign"] += 1
+            if t:
+                tainted_log.append({"src_ip": src, "created_ns": c, "outcome": "released", "t_ns": now})
+
+    while not stop["v"]:
+        timeout = 0.05
+        if held:
+            timeout = max(0.0, (held[0][0] - time.time_ns()) / 1e9)
+        r, _, _ = select.select([p, inv], [], [], timeout)
+        now = time.time_ns()
+        if inv in r:
+            while True:
+                try:
+                    m = json.loads(inv.recv(4096))
+                    invalid.setdefault(m["src_ip"], now)
+                    st["invalidations"] += 1
+                except (BlockingIOError, ValueError):
+                    break
+        if p in r:
+            for _ in range(4096):
+                try:
+                    fr, addr = p.recvfrom(65536)
+                except BlockingIOError:
+                    break
+                if addr[2] == PACKET_OUTGOING:
+                    continue
+                v = udp_view(fr)
+                if v is None:
+                    continue
+                n += 1
+                src = socket.inet_ntoa(v[0])
+                tainted = src.startswith("10.66.")
+                if tainted or n % a.every == 0:
+                    st["orders_tainted" if tainted else "orders_benign"] += 1
+                    held.append((now + hold, now, src, tainted))
+            st["frames"] = n
+        release(time.time_ns())
+    release(1 << 62)
+    raw = p.getsockopt(SOL_PACKET, PACKET_STATISTICS, 8)
+    pk, drops = struct.unpack("II", raw)
+    st["af_packet_drops"] = drops
+    with open(a.log, "w") as f:
+        json.dump({"hold_us": a.hold_us, "every": a.every, "counts": dict(st), "tainted_orders": tainted_log}, f)
+    os.unlink(a.sock)
+
+
+if __name__ == "__main__":
+    main()

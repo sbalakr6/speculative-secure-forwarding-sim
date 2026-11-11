@@ -13,3 +13,6 @@ data_local/
 *.part
 results/*.zip
 *_quick*
+
+# Phase 0 testbed run outputs (raw captures)
+testbed/phase0/runs/

@@ -212,6 +212,10 @@ python -m experiments.make_full600
 
 `python -m experiments.run_full_local` downloads, extracts and replays the five captures that were limited to their busiest 60 s, this time over the full 600 s, and packages aggregate results with machine details. See [LOCAL_RUN.md](LOCAL_RUN.md) for Windows 11 steps.
 
+## Phase 0 testbed (single-host software prototype)
+
+`testbed/phase0/` runs SSF as real software on one Linux machine, for example a GMKtec NucBox K2. It uses network namespaces, tcpreplay at original exchange timing, Suricata 8 as the off-path inspector, tc drop rules for containment and a commit gate. The baseline is Suricata inline IPS. See [testbed/phase0/README.md](testbed/phase0/README.md). No Phase 0 results exist yet; the kit was only functionally checked in the Perplexity cloud sandbox.
+
 ## Repository layout
 
 ```
@@ -231,6 +235,8 @@ experiments/
   make_diagrams.py     Figure 1 (SSF flow) and Figure 2 (evaluation pipeline)
   make_poc_report.py   proof-of-concept functional test report (TC-01 to TC-09)
 tests/test_model.py    bound and gate property tests
+tests/test_phase0.py   offline checks of the Phase 0 traffic builder and analyzer
+testbed/phase0/        Phase 0 single-host testbed kit (topology, run, controller, gate, analyzer)
 results/, figures/     generated outputs
 ```
 

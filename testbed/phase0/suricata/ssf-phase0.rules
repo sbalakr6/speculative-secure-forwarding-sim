@@ -1,0 +1,2 @@
+# Phase 0 attack marker (see make_traffic.py). alert = out-of-band / SSF modes.
+alert udp any any -> any any (msg:"SSF phase0 attack marker"; content:"SSF-PHASE0-ATTACK"; sid:9000001; rev:1;)
