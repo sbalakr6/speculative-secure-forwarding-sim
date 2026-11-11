@@ -21,15 +21,19 @@ def _mmpp_arrivals(p, rng):
     return np.sort(np.concatenate(times))
 
 
-def generate(p, rng, base_arrivals=None):
+def generate(p, rng, base_arrivals=None, base_lengths=None, base_channels=None):
     """Return a dict of packet arrays sorted by arrival time, plus attack metadata.
 
     base_arrivals: optional array of benign arrival times (us), e.g. from a Databento
     export via ssf_sim.databento_loader. If omitted, a synthetic MMPP stream is used.
     """
-    a = _mmpp_arrivals(p, rng) if base_arrivals is None else np.sort(np.asarray(base_arrivals, float))
+    a = _mmpp_arrivals(p, rng) if base_arrivals is None else None
+    if base_arrivals is not None:
+        o0 = np.argsort(base_arrivals, kind="stable")
+        a = np.asarray(base_arrivals, float)[o0]
     n = a.size
-    ch = rng.integers(0, p.n_channels, n)
+    ch = rng.integers(0, p.n_channels, n) if base_channels is None else np.asarray(base_channels)[o0].astype(int)
+    ln = np.full(n, p.default_len, np.int32) if base_lengths is None else np.asarray(base_lengths)[o0].astype(np.int32)
     kind = np.zeros(n, np.int8)
     atk = -np.ones(n, np.int32)
     idx = -np.ones(n, np.int32)
@@ -38,12 +42,13 @@ def generate(p, rng, base_arrivals=None):
     attacks = []
     margin = max(c.gap_us * c.n_pkts for c in p.attacks) + 1_000
     onsets = np.sort(rng.uniform(1_000, p.duration_us - margin, p.n_attacks))
+    nch = int(ch.max()) + 1 if n else p.n_channels
     pa, pch, pkind, patk, pidx = [], [], [], [], []
     for i, t0 in enumerate(onsets):
         c = p.attacks[i % len(p.attacks)]
         times = t0 + np.arange(c.n_pkts) * c.gap_us
         attacks.append(dict(id=i, cls=c.name, k=c.k, gap=c.gap_us, n=c.n_pkts, t0=t0,
-                            channel=int(rng.integers(0, p.n_channels)),
+                            channel=int(rng.integers(0, nch)),
                             detected=bool(rng.random() < p.detect_prob),
                             aodpi_bypass=bool(rng.random() < p.aodpi_spoof_success)))
         pa.append(times)
@@ -52,17 +57,18 @@ def generate(p, rng, base_arrivals=None):
         patk.append(np.full(c.n_pkts, i, np.int32))
         pidx.append(np.arange(c.n_pkts, dtype=np.int32))
 
-    parts = [(a, ch, kind, atk, idx)]
+    parts = [(a, ch, kind, atk, idx, ln)]
     if pa:
+        na = sum(x.size for x in pa)
         parts.append((np.concatenate(pa), np.concatenate(pch), np.concatenate(pkind),
-                      np.concatenate(patk), np.concatenate(pidx)))
+                      np.concatenate(patk), np.concatenate(pidx), np.full(na, p.attack_len, np.int32)))
     if p.flood_rate > 0:
         t1, t2 = p.flood_window_us
         nf = rng.poisson(p.flood_rate * (t2 - t1))
         fa = rng.uniform(t1, t2, nf)
         parts.append((fa, np.zeros(nf, int), np.full(nf, FLOOD, np.int8),
-                      -np.ones(nf, np.int32), -np.ones(nf, np.int32)))
+                      -np.ones(nf, np.int32), -np.ones(nf, np.int32), np.full(nf, p.flood_len, np.int32)))
 
-    a, ch, kind, atk, idx = (np.concatenate(x) for x in zip(*parts))
+    a, ch, kind, atk, idx, ln = (np.concatenate(x) for x in zip(*parts))
     o = np.argsort(a, kind="stable")
-    return dict(a=a[o], ch=ch[o], kind=kind[o], atk=atk[o], idx=idx[o]), attacks
+    return dict(a=a[o], ch=ch[o], kind=kind[o], atk=atk[o], idx=idx[o], length=ln[o]), attacks

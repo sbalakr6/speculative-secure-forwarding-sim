@@ -39,6 +39,11 @@ class Params:
     # --- inspection pipeline (rate-latency server) ---
     R: float = 1.6                          # inspection capacity, msgs/us
     T_pipe_us: float = 1.5                  # fixed pipeline latency T
+    inspect_gbps: float = 0.0               # if > 0, service time = frame bytes * 8 / throughput
+                                            # (used for real PCAP replay; R is then ignored)
+    attack_len: int = 200                   # synthetic attack frame size (bytes)
+    flood_len: int = 1000                   # synthetic flood frame size (bytes)
+    default_len: int = 625                  # synthetic benign frame size (bytes)
     detect_prob: float = 0.97               # prob. the detector catches an attack at its k-th packet
     fp_prob: float = 2e-6                   # per-benign-packet false-positive probability
 

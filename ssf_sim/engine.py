@@ -32,7 +32,7 @@ def draw_common(p, n, rng):
     )
 
 
-def _pipeline(a, inspected, theta, s, T):
+def _pipeline(a, inspected, theta, svc, T):
     """FIFO Lindley recursion with an optional backlog guard.
 
     A packet is forwarded speculatively if the workload it finds is below theta.
@@ -44,6 +44,7 @@ def _pipeline(a, inspected, theta, s, T):
     last = -INF
     ids = np.flatnonzero(inspected)
     av = a[ids]
+    sv = svc[ids]
     dep = np.empty(ids.size)
     sp = np.empty(ids.size, bool)
     for j in range(ids.size):
@@ -52,7 +53,7 @@ def _pipeline(a, inspected, theta, s, T):
         if w < 0.0:
             w = 0.0
         sp[j] = w < theta
-        last = (t if t > last else last) + s
+        last = (t if t > last else last) + sv[j]
         dep[j] = last
     verify[ids] = dep + T
     spec[ids] = sp
@@ -74,7 +75,11 @@ def simulate(p, mode, pk, attacks, rd):
     a, kind, atk, idx = pk["a"], pk["kind"], pk["atk"], pk["idx"]
     n = a.size
     f0 = p.fast_path_us
-    s = 1.0 / p.R
+    if p.inspect_gbps > 0:
+        svc = pk["length"].astype(float) * 8.0 / (p.inspect_gbps * 1_000.0)
+    else:
+        svc = np.full(n, 1.0 / p.R)
+    s_max = float(svc.max()) if n else 0.0
     mal = kind == MALICIOUS
 
     # ---------------- which packets enter the inspection pipeline ----------------
@@ -89,7 +94,7 @@ def simulate(p, mode, pk, attacks, rd):
 
     theta = {"inline": -1.0, "aodpi": -1.0, "oob": INF,
              "ssf_nogate": p.guard_us, "ssf": p.guard_us}.get(mode, -1.0)
-    verify, spec = _pipeline(a, inspected, theta, s, p.T_pipe_us)
+    verify, spec = _pipeline(a, inspected, theta, svc, p.T_pipe_us)
     inline_path = inspected & ~spec
     bypass = ~inspected
 
@@ -128,7 +133,8 @@ def simulate(p, mode, pk, attacks, rd):
     delivered = ~np.isnan(d)
 
     # ---------------- per-attack exposure ----------------
-    sigma = bounds.token_bucket_sigma(a[inspected], p.R) if inspected.any() else 0.0
+    # FIFO delay bound D_q from the measured work envelope (rate 1 us of work per us)
+    sigma = bounds.work_sigma(a[inspected], svc[inspected]) if inspected.any() else 0.0
     rows = []
     t_first = np.full(n_atk, INF)
     for at in attacks:
@@ -149,7 +155,7 @@ def simulate(p, mode, pk, attacks, rd):
                          kth_spec=bool(spec[kth]),
                          flagged_delivered=n_fd, W_flagged_us=W_fd,
                          W_max_thm1=bounds.theorem1_wmax(p, at["k"], at["gap"], sigma),
-                         W_budget_thm2=bounds.theorem2_wbudget(p, at["k"], at["gap"])))
+                         W_budget_thm2=bounds.theorem2_wbudget(p, at["k"], at["gap"], s_max)))
 
     # ---------------- orders ----------------
     consumed = delivered & (kind != FLOOD)
@@ -240,16 +246,17 @@ def simulate(p, mode, pk, attacks, rd):
         spec_frac=float(spec[inspected].mean()) if inspected.any() else 0.0,
         degraded_frac_flood=float((~spec[inspected & in_flood]).mean()) if (inspected & in_flood).any() else 0.0,
         spec_lag_max=float(spec_lag.max()) if spec_lag.size else np.nan,
-        spec_lag_bound_thm2=bounds.theorem2_spec_lag_bound(p) if mode.startswith("ssf") else np.nan,
+        spec_lag_bound_thm2=bounds.theorem2_spec_lag_bound(p, s_max) if mode.startswith("ssf") else np.nan,
+        insp_util=float(svc[inspected].sum() / p.duration_us) if inspected.any() else 0.0,
         sigma=sigma,
     )
     return summ, rows
 
 
-def run(p, modes=MODES, base_arrivals=None):
+def run(p, modes=MODES, base_arrivals=None, base_lengths=None, base_channels=None):
     """Generate one traffic realization and run every mode on it (common random numbers)."""
     rng = np.random.default_rng(p.seed)
-    pk, attacks = generate(p, rng, base_arrivals)
+    pk, attacks = generate(p, rng, base_arrivals, base_lengths, base_channels)
     rd = draw_common(p, pk["a"].size, rng)
     out_s, out_r = [], []
     for m in modes:

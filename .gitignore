@@ -5,3 +5,6 @@ results/_tables.pkl
 *.dbn
 *.dbn.zst
 data/
+*.pcap
+*.pcap.zst
+*.npz
