@@ -33,11 +33,12 @@ def main():
     allx = sorted(os.path.basename(f)[:-12] for f in glob.glob(os.path.join(RES, "*_summary.csv")))
     sens = [x for x in allx if "_pkt" in x]
     labels = [x for x in allx if "_pkt" not in x]
-    order = ["cme_sunday_open", "cme_cash_open_60s", "nasdaq_open_60s", "nyse_open_60s", "eurex_eobi_60s"]
+    order = ["cme_sunday_open", "cme_cash_open_60s", "nasdaq_open_60s", "nyse_open_60s", "eurex_eobi_60s", "iex_deep_60s"]
     labels = [x for x in order if x in labels] + [x for x in labels if x not in order]
     titles = {"cme_sunday_open": "CME Globex, Sunday open (600 s)", "cme_cash_open_60s": "CME Globex, US cash open (60 s)",
               "nasdaq_open_60s": "Nasdaq TotalView-ITCH, open (60 s)", "nyse_open_60s": "NYSE Pillar, open (60 s)",
-              "eurex_eobi_60s": "Eurex EOBI, busiest 60 s"}
+              "eurex_eobi_60s": "Eurex EOBI, busiest 60 s",
+              "iex_deep_60s": "IEX DEEP, busiest 60 s"}
     nc = 3
     nr = int(np.ceil(len(labels) / nc))
     fig, axes = plt.subplots(nr, nc, figsize=(5.6 * nc, 4.2 * nr), squeeze=False)

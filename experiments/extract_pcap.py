@@ -1,6 +1,6 @@
 """Extract packet metadata (timestamp, length, channel, MDP3 sequence) from a Databento PCAP.
 
-  python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz [mdp3|moldudp64]
+  python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz [mdp3|moldudp64|pillar|eobi|iextp]
 
 Also prints feed statistics. Only metadata is kept; payloads are discarded.
 """

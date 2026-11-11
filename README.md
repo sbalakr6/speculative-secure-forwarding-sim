@@ -77,12 +77,13 @@ No Databento data is included. Check your Databento license before publishing tr
 
 ## Real exchange packet-timing replay
 
-`experiments/run_real.py` replays benign traffic from five Databento sample PCAPs covering four venues, all listed on [Databento's PCAP samples page](https://databento.com/pcaps#samples). The venues and feed formats are:
+`experiments/run_real.py` replays benign traffic from six Databento sample PCAPs covering five venues, all listed on [Databento's PCAP samples page](https://databento.com/pcaps#samples). The venues and feed formats are:
 
 - **CME Globex MDP 3.0:** A/B-deduplicated, captured at DC3/Aurora.
 - **Nasdaq TotalView-ITCH 5.0 over MoldUDP64:** A feed, captured at NY4.
 - **NYSE Pillar (XDP):** A feed, captured at NY4.
 - **Eurex EOBI:** A feed, captured at FR2/Frankfurt.
+- **IEX DEEP 1.0 over IEX-TP v1:** B feed, full trading day, in pcapng format. The file follows IEX's own HIST naming (`20230822_IEXTP1_DEEP1.0.pcap.gz`), so its timestamps may come from IEX's capture rather than Databento's NY4 capture.
 
 | Capture | File | Packets replayed | Channels | Mean rate | Peak 1 ms rate |
 |---|---|---|---|---|---|
@@ -91,11 +92,13 @@ No Databento data is included. Check your Databento license before publishing tr
 | Nasdaq open, 2023-08-22 13:30 UTC, first 60 s | `ny4-xnas-tvitch-a-20230822T133000.pcap.zst` | 2,348,266 | 1 | 39,138 pps, 43.8 Mbps | 350 pkts, 0.57 Gbps |
 | NYSE open, 2023-08-22 13:30 UTC, first 60 s | `ny4-xnys-pillar-a-20230822T133000.pcap.zst` | 2,948,823 | 37 | 49,147 pps, 270 Mbps | 574 pkts, 1.83 Gbps |
 | Eurex, 2025-04-14 14:00 UTC + 177 s, 60 s | `fr2-xeur-eobi-a-20250414T140000.pcap.zst` | 1,808,847 | 156 | 30,147 pps, 237 Mbps | 1,055 pkts, 5.41 Gbps |
+| IEX DEEP, 2023-08-22 13:30 UTC + 360 s, 60 s | `20230822_IEXTP1_DEEP1.0.pcap.gz` | 466,952 | 1 | 7,783 pps, 7.2 Mbps | 141 pkts, 0.15 Gbps |
 
 Notes on the captures:
 
 - **Full file sizes:** each file covers 600 s. They hold 33.1M (CME cash open), 15.8M (Nasdaq), 12.5M (NYSE) and 14.5M (Eurex) packets. For each 60 s replay we used the busiest minute.
-- **Mean frame size:** 107 B for Nasdaq over the full file, 269 B for NYSE (687 B in the open minute), 643 to 669 B for CME, and 987 B for Eurex.
+- **IEX window:** the file was streamed and only 13:30 to 13:40 UTC was kept (3.9M packets; the 3.4 GB download was never stored). The busiest minute is 13:36 to 13:37 UTC, not the open minute (467k against 407k packets). DEEP is an aggregated price-level feed, so it is far lighter than order-by-order feeds such as TotalView-ITCH.
+- **Mean frame size:** 107 B for Nasdaq over the full file, 269 B for NYSE (687 B in the open minute), 643 to 669 B for CME, 987 B for Eurex, and 116 B for IEX.
 - **Eurex channel mix:** the capture includes EOBI snapshot channels as well as incremental ones, and we replay both as captured.
   - Ports 59000 and 59032 carry snapshot messages (templates 13600 to 13602).
   - Ports 59001 and 59033 carry incremental order-book updates, about 84% of packets.
@@ -117,15 +120,19 @@ Results (full tables in `results/real/REAL_RESULTS.md`, figure `figures/real_md_
 | Nasdaq | 1,588 / 0 (0.997) | holds | 1 Gbps | 14.1 us | 13,550 vs 15,319 (9,989) | 24% |
 | NYSE | 1,126 / 0 (0.999) | holds | 2 Gbps | 16.0 us | 9,812 vs 10,734 (7,230) | 28% |
 | Eurex | 1,339 / 0 (0.997) | holds | 10 Gbps | 2.9 us | 11,613 vs 12,903 (8,676) | 22% |
+| IEX | 1,834 / 0 (0.998) | holds | 1 Gbps | 7.6 us | 15,204 vs 17,877 (11,416) | 25% |
 
-- **Bounds:** Theorems 1 and 2 held on all five captures. That is 9,504 detected-attack episodes with no Theorem 1 violation, and every throughput, with and without a flood, within the Theorem 2 bound.
-- **Sizing rule:** the throughput at which SSF reaches the forwarding floor tracks each feed's 1 ms peak, not its mean (0.57 Gbps Nasdaq, 1.83 NYSE, 2.5 to 3.3 CME, 5.4 Eurex). Below that point the guard falls back to inline and SSF has inline latency (ms to s).
-- **Exposure vs. out-of-band IDS:** SSF delivers 9 to 13% fewer detected-attack packets than out-of-band when inspection is loaded. The difference falls to 0.3% when the IDS keeps up (CME Sunday).
-- **Commit gate (weaker than in the synthetic runs):** it stopped only 22 to 28% of orders tainted by detected attacks, on every venue.
+- **Bounds:** Theorems 1 and 2 held on all six captures. That is 11,338 detected-attack episodes with no Theorem 1 violation, and every throughput, with and without a flood, within the Theorem 2 bound.
+- **Sizing rule (corrected after the IEX run):** the throughput at which SSF reaches the forwarding floor tracks each feed's peak over about 100 us, not its 1 ms peak and not its mean. The backlog guard trips when queued inspection work exceeds 20 us, so microbursts on the 10 to 100 us scale decide when SSF falls back.
+  - IEX shows this clearly: its 1 ms peak is only 0.15 Gbps, but its 100 us peak is 1.02 Gbps, and SSF reaches the floor at 1 Gbps.
+  - Across all six captures, the floor lies within 0.65x to 1.3x of the 100 us peak: CME Sunday 2.99 Gbps (floor 2), CME cash open 4.38 (5), Nasdaq 0.77 (1), NYSE 3.09 (2), Eurex 9.94 (10) and IEX 1.02 (1). The sweep is coarse, so this is an empirical fit, not a derived bound.
+  - Below that point the guard falls back to inline and SSF has inline latency (tens of us to s).
+- **Exposure vs. out-of-band IDS:** SSF delivers 9 to 15% fewer detected-attack packets than out-of-band when inspection is loaded (IEX: 15%). The difference falls to 0.3% when the IDS keeps up (CME Sunday).
+- **Commit gate (weaker than in the synthetic runs):** it stopped only 22 to 28% of orders tainted by detected attacks, on every venue (IEX: 158 of 643, 25%).
   - Most taint comes from attack packets that arrived before detection. Each of those packets inspected clean on its own, so the commit watermark legitimately passed them.
   - Closing this gap needs a settle delay sized to the detector's horizon, flow-level verdict watermarks, or compensating cancels.
-- **Per-packet cost sensitivity (CME cash open and Nasdaq):** an assumed 0.5 us per-packet cost (about 2 Mpps) did not change Nasdaq results at 1 to 10 Gbps. It raised CME cash-open p99 at 2 Gbps from 97 to 305 us. Both theorems still held (`--pkt_us 0.5`).
-- **Flood behavior is a limitation:** a 1 s flood at 1.5x DPI capacity sends SSF fully inline (the guard's design). Benign market data then queues behind the flood exactly as with inline DPI: p99 during the flood was 0.47 to 1.8 s across all captures. A real deployment needs excess-load shedding or rate limiting before the DPI. The model does not include this yet.
+- **Per-packet cost sensitivity (CME cash open, Nasdaq and IEX):** an assumed 0.5 us per-packet cost (about 2 Mpps) did not change Nasdaq results at 1 to 10 Gbps or move the IEX floor from 1 Gbps (inline p99 at 1 Gbps rose from 7.6 to 22.8 us). It raised CME cash-open p99 at 2 Gbps from 97 to 305 us. Both theorems still held (`--pkt_us 0.5`).
+- **Flood behavior is a limitation:** a 1 s flood at 1.5x DPI capacity sends SSF fully inline (the guard's design). Benign market data then queues behind the flood exactly as with inline DPI: p99 during the flood was 0.47 to 1.8 s across all captures (IEX: 0.50 to 0.68 s). A real deployment needs excess-load shedding or rate limiting before the DPI. The model does not include this yet.
 
 Reproduce (PCAPs and metadata are not stored in this repo). Download URLs are `https://sample-pcaps-dl.databento.com/<venue path>/<file>` as listed on the samples page.
 
@@ -140,10 +147,14 @@ python -m experiments.run_real --meta data/glbx-open-meta.npz --label cme_cash_o
 python -m experiments.run_real --meta data/xnas-open-meta.npz --label nasdaq_open_60s --window_s 60 --seeds 2 --attacks_per_s 2 --gbps 0.1,0.25,0.5,1,2,5,10
 python -m experiments.run_real --meta data/xnys-open-meta.npz --label nyse_open_60s --window_s 60 --seeds 2 --attacks_per_s 2
 python -m experiments.run_real --meta data/xeur-eobi-meta.npz --label eurex_eobi_60s --start_s 177 --window_s 60 --seeds 2 --attacks_per_s 2 --gbps 0.5,1,2,5,10,20
+# IEX DEEP (3.4 GB, pcapng); streamed, keeping 13:30-13:40 UTC only:
+# curl -s https://sample-pcaps-dl.databento.com/iexg-deep/20230822/20230822_IEXTP1_DEEP1.0.pcap.gz | \
+#   python -c "..." using read_pcap('-.gz', proto='iextp', start_ns=1692711000*10**9, end_ns=1692711600*10**9)
+python -m experiments.run_real --meta data/iex-open-meta.npz --label iex_deep_60s --start_s 360 --window_s 60 --seeds 2 --attacks_per_s 2 --gbps 0.05,0.1,0.25,0.5,1,2,5,10
 python -m experiments.make_real
 ```
 
-Licensing: the PCAPs are Databento samples of CME, Nasdaq, NYSE and Eurex data. This repository stores only aggregate results, never raw packets or per-packet metadata. Check the [Databento PCAP terms](https://databento.com/pcaps) and each venue's redistribution rules before publishing derived traces.
+Licensing: the PCAPs are Databento samples of CME, Nasdaq, NYSE, Eurex and IEX data. IEX historical data is also subject to the [IEX Historical Data Terms of Use](https://iextrading.com/trading/market-data/). This repository stores only aggregate results, never raw packets or per-packet metadata. Check the [Databento PCAP terms](https://databento.com/pcaps) and each venue's redistribution rules before publishing derived traces.
 
 ## Repository layout
 
