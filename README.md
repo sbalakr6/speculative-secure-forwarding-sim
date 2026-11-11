@@ -100,6 +100,7 @@ Notes on the captures:
   - Ports 59000 and 59032 carry snapshot messages (templates 13600 to 13602).
   - Ports 59001 and 59033 carry incremental order-book updates, about 84% of packets.
 - **Tokyo is not included:** Databento has no JPX sample. TSE packet captures are sold as JPX FLEX Historical data, and its test data is available only to contracted users ([JPX](https://www.jpx.co.jp/english/markets/paid-info-equities/historical/01.html)).
+- **Tokyo Commodity Exchange is not included:** Databento lists an `XTKT.ITCH` dataset in its API reference ([Databento](https://databento.com/docs/api-historical/metadata)), but it offers no public sample capture. JPX's paid J-GATE ITCH Binary Data has no capture timestamps ([JPX spec](https://www.jpx.co.jp/english/markets/paid-info-alternative/j-gate/SpecBinaryE.pdf)). No TOCOM results are reported.
 
 What is real and what is modeled:
 
