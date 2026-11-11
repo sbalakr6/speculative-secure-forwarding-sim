@@ -42,3 +42,27 @@ def test_read_moldudp64_vlan(tmp_path):
     assert r["seq"].tolist() == [14757701]
     assert r["channels"][0] == "233.54.12.111:26477"
     assert r["ts_ns"].tolist() == [3_000_000_007]
+
+
+def _udp_frame(payload, dst=(224, 0, 77, 9), port=22009):
+    udp = struct.pack(">HHHH", port, port, 8 + len(payload), 0) + payload
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0,
+                     bytes([10, 0, 0, 1]), bytes(dst)) + udp
+    return b"\x01\x00\x5e\x00\x4d\x09" + b"\x02" * 6 + b"\x08\x00" + ip
+
+
+def _one(tmp_path, fr, proto):
+    gh = b"\x4d\x3c\xb2\xa1" + struct.pack("<HHiIII", 2, 4, 0, 0, 65535, 1)
+    f = tmp_path / f"{proto}.pcap"
+    f.write_bytes(gh + struct.pack("<IIII", 1, 0, len(fr), len(fr)) + fr)
+    return read_pcap(str(f), proto=proto)
+
+
+def test_read_pillar(tmp_path):
+    pl = struct.pack("<HBBI", 58, 0x0B, 1, 129851) + b"\x00" * 50
+    assert _one(tmp_path, _udp_frame(pl), "pillar")["seq"].tolist() == [129851]
+
+
+def test_read_eobi(tmp_path):
+    pl = struct.pack("<HHII", 32, 13004, 0xFFFFFFFF, 29562964) + b"\x00" * 20
+    assert _one(tmp_path, _udp_frame(pl), "eobi")["seq"].tolist() == [29562964]

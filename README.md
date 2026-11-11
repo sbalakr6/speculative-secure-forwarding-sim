@@ -2,7 +2,7 @@
 
 A discrete-event simulator for **Speculative Secure Forwarding**: forward market-data packets immediately, inspect a copy off the critical path, and contain and compensate when a flow is found to be malicious. It accompanies the paper draft *"Speculative Secure Forwarding: Bounded-Exposure Packet Inspection with Commit-Gated Egress for Low-Latency Market-Data Networks"* and checks its formal model numerically.
 
-> **Scope and honesty note.** Every result in this repository comes from a **synthetic simulation**. No live or recorded exchange or Databento traffic was used, and no hardware was measured. Traffic is a bursty Markov-modulated Poisson process, and attacks, detector accuracy, and containment times are modeled parameters (see `ssf_sim/config.py`). The AODPI baseline is a **simplified model** (trusted flows bypass inspection; spoofed attacks are classified as trusted with probability 0.5), not a reproduction of the published system. Treat these numbers as evidence that the model is internally consistent, not as testbed results. A separate replay of **real CME packet timing** from Databento sample PCAPs is described below; only the benign traffic in that replay is real.
+> **Scope and honesty note.** Every result in this repository comes from a **synthetic simulation**. No live or recorded exchange or Databento traffic was used, and no hardware was measured. Traffic is a bursty Markov-modulated Poisson process, and attacks, detector accuracy, and containment times are modeled parameters (see `ssf_sim/config.py`). The AODPI baseline is a **simplified model** (trusted flows bypass inspection; spoofed attacks are classified as trusted with probability 0.5), not a reproduction of the published system. Treat these numbers as evidence that the model is internally consistent, not as testbed results. A separate replay of **real exchange packet timing** (CME, Nasdaq, NYSE, Eurex) from Databento sample PCAPs is described below; only the benign traffic in that replay is real.
 
 ## What is modeled
 
@@ -75,57 +75,74 @@ run(Params(duration_us=100_000), base_arrivals=arr)
 
 No Databento data is included. Check your Databento license before publishing traces or statistics derived from it.
 
-## Real CME packet-timing replay
+## Real exchange packet-timing replay
 
-`experiments/run_real.py` replays benign traffic from three Databento sample PCAPs: two of CME Globex MDP 3.0 (A/B-deduplicated multicast, captured at Databento's DC3/Aurora site) and one of Nasdaq TotalView-ITCH 5.0 over MoldUDP64 (A feed, captured at NY4). All are listed on [Databento's PCAP samples page](https://databento.com/pcaps#samples):
+`experiments/run_real.py` replays benign traffic from five Databento sample PCAPs covering four venues, all listed on [Databento's PCAP samples page](https://databento.com/pcaps#samples). The venues and feed formats are:
 
-| Capture | File | Packets | Channels | Mean rate | Peak 1 ms rate |
+- **CME Globex MDP 3.0:** A/B-deduplicated, captured at DC3/Aurora.
+- **Nasdaq TotalView-ITCH 5.0 over MoldUDP64:** A feed, captured at NY4.
+- **NYSE Pillar (XDP):** A feed, captured at NY4.
+- **Eurex EOBI:** A feed, captured at FR2/Frankfurt.
+
+| Capture | File | Packets replayed | Channels | Mean rate | Peak 1 ms rate |
 |---|---|---|---|---|---|
-| Sunday open, 2023-07-16 22:00 UTC, 600 s | `dc3-glbx-ab-dedup-20230716T220000.pcap.zst` | 1,815,978 | 72 | 3,027 pps, 15.6 Mbps | 494 pkts, 2.48 Gbps |
-| US cash open, 2023-07-17 13:30 UTC, first 60 s | `dc3-glbx-ab-dedup-20230717T133000.pcap.zst` | 3,992,145 | 69 | 66,536 pps, 356 Mbps | 647 pkts, 3.27 Gbps |
+| CME Sunday open, 2023-07-16 22:00 UTC, 600 s | `dc3-glbx-ab-dedup-20230716T220000.pcap.zst` | 1,815,978 | 72 | 3,027 pps, 15.6 Mbps | 494 pkts, 2.48 Gbps |
+| CME US cash open, 2023-07-17 13:30 UTC, first 60 s | `dc3-glbx-ab-dedup-20230717T133000.pcap.zst` | 3,992,145 | 69 | 66,536 pps, 356 Mbps | 647 pkts, 3.27 Gbps |
 | Nasdaq open, 2023-08-22 13:30 UTC, first 60 s | `ny4-xnas-tvitch-a-20230822T133000.pcap.zst` | 2,348,266 | 1 | 39,138 pps, 43.8 Mbps | 350 pkts, 0.57 Gbps |
+| NYSE open, 2023-08-22 13:30 UTC, first 60 s | `ny4-xnys-pillar-a-20230822T133000.pcap.zst` | 2,948,823 | 37 | 49,147 pps, 270 Mbps | 574 pkts, 1.83 Gbps |
+| Eurex, 2025-04-14 14:00 UTC + 177 s, 60 s | `fr2-xeur-eobi-a-20250414T140000.pcap.zst` | 1,808,847 | 156 | 30,147 pps, 237 Mbps | 1,055 pkts, 5.41 Gbps |
 
-The full Nasdaq file holds 15,777,210 packets over 600 s on a single multicast group (mean frame 107 B, against 643 to 669 B for CME). In every capture the busiest minute is the first one, and that is the window replayed for the two open captures.
+Notes on the captures:
+
+- **Full file sizes:** each file covers 600 s. They hold 33.1M (CME cash open), 15.8M (Nasdaq), 12.5M (NYSE) and 14.5M (Eurex) packets. For each 60 s replay we used the busiest minute.
+- **Mean frame size:** 107 B for Nasdaq over the full file, 269 B for NYSE (687 B in the open minute), 643 to 669 B for CME, and 987 B for Eurex.
+- **Eurex channel mix:** the capture includes EOBI snapshot channels as well as incremental ones, and we replay both as captured.
+  - Ports 59000 and 59032 carry snapshot messages (templates 13600 to 13602).
+  - Ports 59001 and 59033 carry incremental order-book updates, about 84% of packets.
+- **Tokyo is not included:** Databento has no JPX sample. TSE packet captures are sold as JPX FLEX Historical data, and its test data is available only to contracted users ([JPX](https://www.jpx.co.jp/english/markets/paid-info-equities/historical/01.html)).
 
 What is real and what is modeled:
 
 - **Real:** packet capture timestamps (ns), frame sizes, and multicast channel (group:port) of every benign packet.
 - **Modeled (same as the synthetic runs):** attacks, the detector, containment, order generation, the AODPI baseline, and floods.
-- **Inspection service time:** frame bytes x 8 / DPI throughput, swept over 0.5, 1, 2, 5 and 10 Gbps. This is a model, not a measured DPI engine.
+- **Inspection service time:** frame bytes x 8 / DPI throughput, swept from 0.1 to 20 Gbps depending on the feed, with an optional fixed per-packet cost. This is a model, not a measured DPI engine.
 
 Results (full tables in `results/real/REAL_RESULTS.md`, figure `figures/real_md_p99_vs_gbps.png`):
 
-- **Theorem 1 held on real timing:** 0 violations in 4,338 (CME Sunday), 1,113 (CME cash open) and 1,588 (Nasdaq) detected-attack episodes. The maximum W/W_max was 0.999.
-- **Theorem 2 held** in every configuration on all three captures, including floods. For example, the lag was 44.88 us against a 44.89 us bound (CME, 0.5 Gbps) and 141.55 us against 142.94 us (Nasdaq, 0.1 Gbps).
-- **Latency:** with DPI at 5 Gbps or more, SSF keeps market-data p99 at the 0.3 us forwarding floor, while inline DPI adds 3 to 5 us.
-  - At 2 Gbps this also holds on Sunday. On the cash open, the 3.27 Gbps 1 ms bursts trip the guard and SSF falls back to inline, with a p99 of about 97 us.
-  - At 1 Gbps or less, the real bursts exceed capacity and SSF degrades to inline latency (ms to hundreds of ms). This is a sizing result: real CME microbursts need DPI rated for the 1 ms peak, not the mean.
-  - Nasdaq ITCH has lower peaks, so SSF reaches the 0.3 us floor from 1 Gbps upward, where inline DPI adds 14 us p99 (3 us at 10 Gbps). At 0.5 Gbps and below, the guard falls back to inline.
-- **Exposure vs. out-of-band IDS:** when the IDS keeps up (DPI utilization of 7% or less), SSF and out-of-band exposure are nearly identical. Benefits appear only under load:
-  - On the cash open, detected-attack packets delivered were 9,639 for SSF vs 11,061 for out-of-band (inline: 7,230).
-  - In the 0.5 Gbps cash-open flood they were 860 vs 1,508.
-  - On Nasdaq: 13,550 for SSF vs 15,319 for out-of-band (inline: 9,989). In the 0.1 Gbps flood: 822 vs 1,487.
-- **Commit gate (weaker than in the synthetic runs):** the gate stopped 24% (CME Sunday), 26% (CME cash open) and 24% (Nasdaq) of orders tainted by detected attacks.
-  - Most taint comes from attack packets that arrived before detection. Each of those packets inspected clean on its own, so the commit watermark legitimately passed them.
-  - The gate only helps when the detecting verdict arrives before the order would be sent. Closing this gap needs a settle delay sized to the attack's detection horizon, or flow-level rollback, not per-packet watermarks.
-- **Per-packet cost sensitivity:** adding an assumed 0.5 us per-packet inspection cost (about 2 Mpps) did not change Nasdaq results at 1 to 10 Gbps. It raised CME cash-open p99 at 2 Gbps from 97 to 305 us. Both theorems still held (`--pkt_us 0.5`).
-- **Flood behavior is a limitation:** a 1 s flood at 1.5x DPI capacity sends SSF fully inline (the guard's design). Benign market data then queues behind the flood exactly as with inline DPI on all three captures (p99 during the flood 0.47 to 1.8 s). A real deployment needs excess-load shedding or rate limiting before the DPI. The model does not include this yet.
+| Capture | Thm 1 episodes / violations (max W/W_max) | Thm 2 | SSF reaches 0.3 us p99 from | Inline p99 there | Detected-attack pkts delivered, SSF vs OOB (inline) | Gate stopped |
+|---|---|---|---|---|---|---|
+| CME Sunday | 4,338 / 0 (0.999) | holds | 2 Gbps | 8.0 us | 38,023 vs 38,147 (27,185) | 24% |
+| CME cash open | 1,113 / 0 (0.999) | holds | 5 Gbps | 4.8 us | 9,639 vs 11,061 (7,230) | 26% |
+| Nasdaq | 1,588 / 0 (0.997) | holds | 1 Gbps | 14.1 us | 13,550 vs 15,319 (9,989) | 24% |
+| NYSE | 1,126 / 0 (0.999) | holds | 2 Gbps | 16.0 us | 9,812 vs 10,734 (7,230) | 28% |
+| Eurex | 1,339 / 0 (0.997) | holds | 10 Gbps | 2.9 us | 11,613 vs 12,903 (8,676) | 22% |
 
-Reproduce (PCAPs and metadata are not stored in this repo):
+- **Bounds:** Theorems 1 and 2 held on all five captures. That is 9,504 detected-attack episodes with no Theorem 1 violation, and every throughput, with and without a flood, within the Theorem 2 bound.
+- **Sizing rule:** the throughput at which SSF reaches the forwarding floor tracks each feed's 1 ms peak, not its mean (0.57 Gbps Nasdaq, 1.83 NYSE, 2.5 to 3.3 CME, 5.4 Eurex). Below that point the guard falls back to inline and SSF has inline latency (ms to s).
+- **Exposure vs. out-of-band IDS:** SSF delivers 9 to 13% fewer detected-attack packets than out-of-band when inspection is loaded. The difference falls to 0.3% when the IDS keeps up (CME Sunday).
+- **Commit gate (weaker than in the synthetic runs):** it stopped only 22 to 28% of orders tainted by detected attacks, on every venue.
+  - Most taint comes from attack packets that arrived before detection. Each of those packets inspected clean on its own, so the commit watermark legitimately passed them.
+  - Closing this gap needs a settle delay sized to the detector's horizon, flow-level verdict watermarks, or compensating cancels.
+- **Per-packet cost sensitivity (CME cash open and Nasdaq):** an assumed 0.5 us per-packet cost (about 2 Mpps) did not change Nasdaq results at 1 to 10 Gbps. It raised CME cash-open p99 at 2 Gbps from 97 to 305 us. Both theorems still held (`--pkt_us 0.5`).
+- **Flood behavior is a limitation:** a 1 s flood at 1.5x DPI capacity sends SSF fully inline (the guard's design). Benign market data then queues behind the flood exactly as with inline DPI: p99 during the flood was 0.47 to 1.8 s across all captures. A real deployment needs excess-load shedding or rate limiting before the DPI. The model does not include this yet.
+
+Reproduce (PCAPs and metadata are not stored in this repo). Download URLs are `https://sample-pcaps-dl.databento.com/<venue path>/<file>` as listed on the samples page.
 
 ```bash
 pip install -r requirements.txt
-curl -o data/glbx-sun.pcap.zst https://sample-pcaps-dl.databento.com/glbx-all/20230716/dc3-glbx-ab-dedup-20230716T220000.pcap.zst
-python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz
-python -m experiments.run_real --meta data/glbx-sun-meta.npz --label cme_sunday_open
-# cash open (6.8 GB download): --window_s 60 --seeds 2 --attacks_per_s 2
-# Nasdaq: https://sample-pcaps-dl.databento.com/xnas/20230822/ny4-xnas-tvitch-a-20230822T133000.pcap.zst
+python -m experiments.extract_pcap data/glbx-sun.pcap.zst data/glbx-sun-meta.npz            # mdp3 (default)
 python -m experiments.extract_pcap data/xnas-open.pcap.zst data/xnas-open-meta.npz moldudp64
+python -m experiments.extract_pcap data/xnys-open.pcap.zst data/xnys-open-meta.npz pillar
+python -m experiments.extract_pcap data/xeur-eobi.pcap.zst data/xeur-eobi-meta.npz eobi
+python -m experiments.run_real --meta data/glbx-sun-meta.npz --label cme_sunday_open
+python -m experiments.run_real --meta data/glbx-open-meta.npz --label cme_cash_open_60s --window_s 60 --seeds 2 --attacks_per_s 2
 python -m experiments.run_real --meta data/xnas-open-meta.npz --label nasdaq_open_60s --window_s 60 --seeds 2 --attacks_per_s 2 --gbps 0.1,0.25,0.5,1,2,5,10
+python -m experiments.run_real --meta data/xnys-open-meta.npz --label nyse_open_60s --window_s 60 --seeds 2 --attacks_per_s 2
+python -m experiments.run_real --meta data/xeur-eobi-meta.npz --label eurex_eobi_60s --start_s 177 --window_s 60 --seeds 2 --attacks_per_s 2 --gbps 0.5,1,2,5,10,20
 python -m experiments.make_real
 ```
 
-Licensing: the PCAPs are Databento samples of CME and Nasdaq data. This repository stores only aggregate results, never raw packets or per-packet metadata. Check the [Databento PCAP terms](https://databento.com/pcaps) and CME and Nasdaq redistribution rules before publishing derived traces.
+Licensing: the PCAPs are Databento samples of CME, Nasdaq, NYSE and Eurex data. This repository stores only aggregate results, never raw packets or per-packet metadata. Check the [Databento PCAP terms](https://databento.com/pcaps) and each venue's redistribution rules before publishing derived traces.
 
 ## Repository layout
 

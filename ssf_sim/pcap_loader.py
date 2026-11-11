@@ -3,6 +3,8 @@
 Supported framing (proto argument):
   "mdp3"      : CME Globex MDP 3.0, MsgSeqNum = first 4 bytes of UDP payload (little endian)
   "moldudp64" : Nasdaq TotalView-ITCH over MoldUDP64, sequence = payload bytes 10..18 (big endian)
+  "pillar"    : NYSE XDP / Pillar, packet header SeqNum = payload bytes 4..8 (little endian)
+  "eobi"      : Eurex EOBI, PacketHeader ApplSeqNum = payload bytes 8..12 (little endian)
 
 
 Extracts, per UDP packet:
@@ -47,6 +49,10 @@ def read_pcap(path, max_packets=None, chunk=1 << 24, start_ns=None, end_ns=None,
         unpack_seq, s_off, s_len = struct.Struct("<I").unpack_from, 8, 4
     elif proto == "moldudp64":
         unpack_seq, s_off, s_len = struct.Struct(">Q").unpack_from, 18, 8
+    elif proto == "pillar":
+        unpack_seq, s_off, s_len = struct.Struct("<I").unpack_from, 12, 4
+    elif proto == "eobi":
+        unpack_seq, s_off, s_len = struct.Struct("<I").unpack_from, 16, 4
     else:
         raise ValueError(f"unknown proto {proto}")
     done = False

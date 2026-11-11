@@ -33,8 +33,17 @@ def main():
     allx = sorted(os.path.basename(f)[:-12] for f in glob.glob(os.path.join(RES, "*_summary.csv")))
     sens = [x for x in allx if "_pkt" in x]
     labels = [x for x in allx if "_pkt" not in x]
-    fig, axes = plt.subplots(1, len(labels), figsize=(6 * len(labels), 4.2), squeeze=False)
-    for ax, lab in zip(axes[0], labels):
+    order = ["cme_sunday_open", "cme_cash_open_60s", "nasdaq_open_60s", "nyse_open_60s", "eurex_eobi_60s"]
+    labels = [x for x in order if x in labels] + [x for x in labels if x not in order]
+    titles = {"cme_sunday_open": "CME Globex, Sunday open (600 s)", "cme_cash_open_60s": "CME Globex, US cash open (60 s)",
+              "nasdaq_open_60s": "Nasdaq TotalView-ITCH, open (60 s)", "nyse_open_60s": "NYSE Pillar, open (60 s)",
+              "eurex_eobi_60s": "Eurex EOBI, busiest 60 s"}
+    nc = 3
+    nr = int(np.ceil(len(labels) / nc))
+    fig, axes = plt.subplots(nr, nc, figsize=(5.6 * nc, 4.2 * nr), squeeze=False)
+    for ax in axes.flat[len(labels):]:
+        ax.set_visible(False)
+    for ax, lab in zip(axes.flat, labels):
         s = pd.read_csv(os.path.join(RES, f"{lab}_summary.csv"))
         a = pd.read_csv(os.path.join(RES, f"{lab}_attacks.csv"))
         n = s[s.scenario == "normal"]
@@ -83,7 +92,7 @@ def main():
         ax.set_xscale("log"); ax.set_yscale("log")
         ax.set_xticks(sorted(g.gbps.unique())); ax.set_xticklabels([f"{v:g}" for v in sorted(g.gbps.unique())])
         ax.set_xlabel("DPI throughput (Gbps)"); ax.set_ylabel("Market-data p99 added latency (us)")
-        ax.set_title(lab.replace("_", " ")); ax.grid(alpha=0.3); ax.legend(fontsize=8)
+        ax.set_title(titles.get(lab, lab.replace("_", " "))); ax.grid(alpha=0.3); ax.legend(fontsize=8)
     if sens:
         o += ["## Sensitivity: fixed per-packet inspection cost", "",
               "Same runs (1 seed, no flood) with 0.5 us added to every packet's inspection time "
