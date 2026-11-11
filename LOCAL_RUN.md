@@ -1,5 +1,7 @@
 # Running the full 10-minute replays on your own machine
 
+Optional. The reported 600 s results were produced on the Perplexity Computer cloud VM (see README). Use this guide only to reproduce them independently on another machine.
+
 This guide re-runs the five captures that were previously limited to their busiest 60 s (CME cash open, Nasdaq, NYSE, Eurex, IEX) over the full 600 s of each Databento sample file. It uses the same throughput grid, 2 seeds and 2 attacks per second as the 60 s runs, plus the 1 s flood scenario, so the results can be compared directly. The CME Sunday capture already ran over its full 600 s and is not repeated.
 
 Tested end to end on Linux. Written for Windows 11 (for example a GMKtec NucBox K2 with a Ryzen 7 7735HS and 32 GB RAM), and it also works on macOS and Linux.

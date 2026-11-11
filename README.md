@@ -173,7 +173,34 @@ Every result in this repository was produced by the simulator on a single cloud 
 
 No NIC, FPGA, P4 switch, DPI engine or mini PC (for example a GMKtec) was used. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies. A GMKtec-based hardware testbed is planned (see Section 7.2 of the paper outline). Its 2.5GbE ports cannot replay the CME, NYSE or Eurex microbursts at line rate, so those venues need a 10GbE port.
 
-## Full 10-minute replays on your own machine
+## Full 600 s replays (all five 60 s cases re-run over the whole file)
+
+Each Databento sample file spans 10 minutes ([Databento](https://databento.com/pcaps)). The five captures replayed for their busiest 60 s above were re-run over the full 600 s with identical settings, on the same cloud VM. Tables: [`results/real/FULL600_RESULTS.md`](results/real/FULL600_RESULTS.md). Figure: [`figures/full600_vs_60s_p99.png`](figures/full600_vs_60s_p99.png). Build with `python -m experiments.make_full600`. The 600 s attack CSVs are stored gzipped.
+
+| Capture (600 s) | Thm 1 episodes / violations | Thm 2 | SSF floor p99 / p99.9 | SSF vs OOB detected-attack pkts | Gate stopped |
+|---|---|---|---|---|---|
+| CME cash open | 11,327 / 0 | holds | 5 / 5 Gbps | 8% fewer | 22% |
+| Nasdaq | 16,172 / 0 | holds | 0.5 / 1 Gbps | 10% fewer | 22% |
+| NYSE | 11,589 / 0 | holds | 2 / 2 Gbps | 1% fewer | 21% |
+| Eurex | 13,658 / 0 | holds | 10 / 10 Gbps | 6% fewer | 23% |
+| IEX | 18,525 / 0 | holds | 1 / 1 Gbps | 15% fewer | 24% |
+
+- **Bounds:** 71,271 episodes, 0 Theorem 1 violations, Theorem 2 held everywhere.
+- **Floors:** the p99.9 floor matches the 60 s result on every capture. Nasdaq's p99 floor drops to 0.5 Gbps only because the busy opening minute is a small share of 10 minutes; its p99.9 at 0.5 Gbps is still 48.5 us, the same as inline.
+- **Exposure gain:** depends on load. It is smallest where the busiest minute stands far above the rest of the file (NYSE).
+
+Commands used (2 at a time on 2 vCPU, CME alone; 269 s to 1,515 s per capture):
+
+```bash
+python -m experiments.run_real --meta data/xnas-open-meta.npz --label nasdaq_open_600s --seeds 2 --attacks_per_s 2 --gbps 0.1,0.25,0.5,1,2,5,10
+python -m experiments.run_real --meta data/xeur-eobi-meta.npz --label eurex_eobi_600s --seeds 2 --attacks_per_s 2 --gbps 0.5,1,2,5,10,20
+python -m experiments.run_real --meta data/xnys-open-meta.npz --label nyse_open_600s --seeds 2 --attacks_per_s 2
+python -m experiments.run_real --meta data/iex-open-meta.npz --label iex_deep_600s --seeds 2 --attacks_per_s 2 --gbps 0.05,0.1,0.25,0.5,1,2,5,10
+python -m experiments.run_real --meta data/glbx-open-meta.npz --label cme_cash_open_600s --seeds 2 --attacks_per_s 2
+python -m experiments.make_full600
+```
+
+## Optional: the same 600 s replays on your own machine
 
 `python -m experiments.run_full_local` downloads, extracts and replays the five captures that were limited to their busiest 60 s, this time over the full 600 s, and packages aggregate results with machine details. See [LOCAL_RUN.md](LOCAL_RUN.md) for Windows 11 steps.
 
@@ -191,7 +218,8 @@ experiments/
   run_all.py           E1-E6
   make_results.py      results/RESULTS.md
   make_real.py         real-capture tables and figure
-  run_full_local.py    full 600 s replays on a local machine
+  run_full_local.py    optional: download + full 600 s replays on another machine
+  make_full600.py      60 s vs 600 s comparison
   make_diagrams.py     Figure 1 (SSF flow) and Figure 2 (evaluation pipeline)
 tests/test_model.py    bound and gate property tests
 results/, figures/     generated outputs

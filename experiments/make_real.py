@@ -32,7 +32,7 @@ def main():
          "The same applies to the Nasdaq TotalView-ITCH (MoldUDP64) capture. Times are in microseconds. Means over seeds (3 for the CME Sunday open, 2 for the 60 s windows); seeds vary only the modeled parts.", ""]
     allx = sorted(os.path.basename(f)[:-12] for f in glob.glob(os.path.join(RES, "*_summary.csv")))
     sens = [x for x in allx if "_pkt" in x]
-    labels = [x for x in allx if "_pkt" not in x]
+    labels = [x for x in allx if "_pkt" not in x and not x.endswith("_600s")]  # 600 s: make_full600.py
     order = ["cme_sunday_open", "cme_cash_open_60s", "nasdaq_open_60s", "nyse_open_60s", "eurex_eobi_60s", "iex_deep_60s"]
     labels = [x for x in order if x in labels] + [x for x in labels if x not in order]
     titles = {"cme_sunday_open": "CME Globex, Sunday open (600 s)", "cme_cash_open_60s": "CME Globex, US cash open (60 s)",
