@@ -100,13 +100,23 @@ def simulate(p, mode, pk, attacks, rd):
 
     # ---------------- verdicts ----------------
     n_atk = len(attacks)
+    # packet positions of each attack, ascending (replaces O(n) masks per attack; identical results)
+    _am = np.flatnonzero(atk >= 0)
+    _am = _am[np.argsort(atk[_am], kind="stable")]
+    _cut = np.searchsorted(atk[_am], np.arange(n_atk + 1))
+    grp = [_am[_cut[i]:_cut[i + 1]] for i in range(n_atk)]
+
+    def kth_of(i, k):
+        g = grp[i]
+        return g[np.flatnonzero(idx[g] == k - 1)[0]]
+
     enforce = np.full(n_atk, INF)
     verdict = np.full(n_atk, INF)
     contain = np.full(n_atk, INF)
     detected = np.zeros(n_atk, bool)
     for at in attacks:
         i = at["id"]
-        kth = np.flatnonzero((atk == i) & (idx == at["k"] - 1))[0]
+        kth = kth_of(i, at["k"])
         if at["detected"] and inspected[kth]:
             detected[i] = True
             v = verify[kth] + p.T_dec_us
@@ -139,16 +149,17 @@ def simulate(p, mode, pk, attacks, rd):
     t_first = np.full(n_atk, INF)
     for at in attacks:
         i = at["id"]
-        m = (atk == i) & delivered
-        nd = int(m.sum())
+        g = grp[i]
+        gm = g[delivered[g]]
+        nd = int(gm.size)
         if nd:
-            t_first[i] = d[m].min()
+            t_first[i] = d[gm].min()
         c = contain[i]
         censored = not np.isfinite(c)
         W = 0.0 if nd == 0 else ((p.duration_us if censored else c) - at["t0"])
-        kth = np.flatnonzero((atk == i) & (idx == at["k"] - 1))[0]
-        mf = m & flagged_mal
-        n_fd = int(mf.sum())
+        kth = kth_of(i, at["k"])
+        mf = gm[flagged_mal[gm]]
+        n_fd = int(mf.size)
         W_fd = 0.0 if n_fd == 0 else float(((p.duration_us if censored else c) - d[mf]).max())
         rows.append(dict(mode=mode, seed=p.seed, rate=p.rate, flood_rate=p.flood_rate, guard_us=p.guard_us, settle_us=p.settle_us, attack=i, t0=at["t0"], cls=at["cls"], k=at["k"], detected=bool(detected[i]),
                          delivered_mal=nd, W_us=W, censored=censored and nd > 0,
@@ -170,9 +181,14 @@ def simulate(p, mode, pk, attacks, rd):
     tainted, _ = _in_intervals(od, tstarts, tends)
     # earliest verdict among attacks whose taint window covers each order
     taint_verdict = np.full(od.size, INF)
+    _os = np.argsort(od, kind="stable")
+    _ods = od[_os]
     for i in np.flatnonzero(np.isfinite(t_first)):
-        m = (od >= t_first[i]) & (od < contain[i])
-        taint_verdict[m] = np.minimum(taint_verdict[m], verdict[i])
+        lo = np.searchsorted(_ods, t_first[i], side="left")
+        hi = np.searchsorted(_ods, contain[i], side="left")
+        if hi > lo:
+            sel = _os[lo:hi]
+            taint_verdict[sel] = np.minimum(taint_verdict[sel], verdict[i])
 
     release = created.copy()
     discarded = np.zeros(oi.size, bool)
@@ -203,13 +219,15 @@ def simulate(p, mode, pk, attacks, rd):
     # taint attributable to detected attacks only (undetected attacks taint until end of run)
     det_f = np.isfinite(t_first) & detected
     tainted_det, _ = _in_intervals(od, t_first[det_f], contain[det_f])
+    _rel_cum = np.concatenate(([0], np.cumsum(released[_os])))
     for row in rows:
         i = row["attack"]
         if np.isfinite(t_first[i]):
             e_i = contain[i] if np.isfinite(contain[i]) else INF
-            m = (od >= t_first[i]) & (od < e_i)
-            row["orders_tainted"] = int(m.sum())
-            row["orders_tainted_released"] = int((m & released).sum())
+            lo = np.searchsorted(_ods, t_first[i], side="left")
+            hi = max(lo, np.searchsorted(_ods, e_i, side="left"))
+            row["orders_tainted"] = int(hi - lo)
+            row["orders_tainted_released"] = int(_rel_cum[hi] - _rel_cum[lo])
         else:
             row["orders_tainted"] = 0
             row["orders_tainted_released"] = 0
