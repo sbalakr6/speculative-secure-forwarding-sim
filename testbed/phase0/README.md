@@ -60,6 +60,14 @@ cd speculative-secure-forwarding-sim/testbed/phase0
 sudo ./install.sh          # Suricata, tcpreplay, tcpdump, iproute2, ethtool, Python zstandard
 ```
 
+### 2a. Check the host
+
+```bash
+sudo ./check_host.sh | tee host_$(hostname).txt
+```
+
+Every line under "Kernel features" and "Tools" should be `[OK]`. The report also lists CPU, RAM, network ports, link speed, driver and whether each port has hardware receive timestamps (needed later for Phase 1).
+
 ### 3. Get one real capture
 
 Nasdaq TotalView-ITCH, 22 Aug 2023, 13:30 to 13:40 UTC (US open), 497 MB:
