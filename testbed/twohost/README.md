@@ -1,0 +1,104 @@
+# SSF two-server testbed (Phase 1a, existing Intel X710 NICs)
+
+Phase 1a runs the Phase 0 software (Suricata off-path IDS, containment controller, commit gate) on two bare-metal Dell servers joined by direct 10 GbE cables. Real Databento exchange traffic is replayed over real NICs and cables, and latency is measured with NIC hardware timestamps. No extra hardware is bought.
+
+## Hardware
+
+| | server-1 (traffic + consumer) | server-2 (device under test, DUT) |
+|---|---|---|
+| CPU / RAM | 2x Xeon Silver 4210, 40 threads, 184 GB | same |
+| Test NIC | Intel X710 (i40e), 2 ports | same |
+| Port 0 `eno1np0` | A0: replay out, probe TX | B0: in, tc forwarding, drop rules |
+| Port 1 `eno2np1` | A1: consumer in, gate, probe RX, PTP master | B1: out, PTP slave |
+| Management `eno3np2` | 192.0.2.36 | 192.0.2.37 |
+
+```
+ server-1                                               server-2 (DUT)
+ tcpreplay ---> [A0 eno1np0] ====10G DAC====> [B0 eno1np0] --tc redirect--> [B1 eno2np1]
+ probe TX (HW stamp)                               | tc mirror (ssf)               |
+                                                   v                               |
+                                         dut_mir -> ids0: Suricata (off-path)      |
+                                                   |  EVE alert                    |
+                                                   v                               |
+                                         controller.py: tc flower drop on B0       |
+                                                   |  UDP invalidation ------------+
+ gate.py + tcpdump <--- [A1 eno2np1] <====10G DAC==================================+
+ probe RX (HW stamp)        PTP master (ptp4l L2) <------------------------> PTP slave on B1
+```
+
+## Timing: why PTP-format probes
+
+The X710 time-stamps only PTP event packets on receive; it has no "all packets" receive filter ([Intel](https://www.intel.com/content/www/us/en/support/articles/000054836/ethernet-products.html)). The testbed therefore uses the same trick as MoonGen ([MoonGen timestamping](http://scholzd.github.io/MoonGen/timestamping.html)): `probe.py` injects a small PTPv2 Sync message (UDP 319, PTP domain 99, clock identity `SSFPROBE`) every `PROBE_US` microseconds (default 1000) into the same forwarding path as the market data. The NIC stamps each probe on A0 transmit and A1 receive.
+
+Each X710 port has its own PTP hardware clock (PHC 0 and PHC 1), so `clock.sh` locks both to server-1's system clock with `phc2sys`, runs PTP (ptp4l, layer 2, 16 Sync/s) from A1 to B1, and locks server-2's system clock to B1. Every run saves the servo offsets so the clock error is reported next to each number.
+
+| Number in `summary.json` | Source | What it includes |
+|---|---|---|
+| `probe.probe_hw_us` | X710 hardware stamps, A0 TX to A1 RX | 2 cables, server-2 NIC, kernel tc / Suricata path on server-2 |
+| `probe.dut_added_hw_us_*` | the above minus a calibration run (A0 cabled straight to A1) | what server-2 adds |
+| `benign_latency_us` | server-1 kernel software stamps (tcpdump A0 out, A1 in) on every replayed frame | the above plus server-1 kernel TX/RX time |
+| `attack.detect_us`, `enforce_us` | server-1 software stamps and server-2 controller clock (PTP-locked) | detection and enforcement, with `clock.phc2sys_B1` as error |
+| `probe_hw_error_bound_ns_p99` | sum of A0 and A1 phc2sys p99 offsets | clock error of the hardware latency |
+
+Probes measure the path latency seen at the probe instants; they are a sample, not every frame. Per-frame latency is the software column.
+
+## One-time setup
+
+1. Both servers: update the repo and install linuxptp.
+   ```
+   cd ~/speculative-secure-forwarding-sim && git pull
+   sudo apt install -y linuxptp
+   ```
+2. server-1 to server-2 SSH and sudo without prompts (the run script drives server-2):
+   ```
+   # on server-1
+   ssh-keygen -t ed25519            # accept defaults
+   ssh-copy-id labuser@192.0.2.37
+   ssh labuser@192.0.2.37 true  # must not ask for a password
+   # on server-2 (lab machine only)
+   echo 'labuser ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/ssf-lab && sudo chmod 440 /etc/sudoers.d/ssf-lab
+   ```
+3. server-1: build the traffic file (only server-1 needs it).
+   ```
+   mkdir -p ~/ssf-data && cd ~/ssf-data
+   wget https://sample-pcaps-dl.databento.com/xnas/20230822/ny4-xnas-tvitch-a-20230822T133000.pcap.zst
+   python3 ~/speculative-secure-forwarding-sim/testbed/phase0/make_traffic.py \
+     ny4-xnas-tvitch-a-20230822T133000.pcap.zst --duration 60 --episodes 50 --out ~/ssf-data/nasdaq60
+   ```
+
+## Each session (after a reboot)
+
+```
+# both servers
+cd ~/speculative-secure-forwarding-sim/testbed/twohost
+sudo ./prep_links.sh eno1np0 eno2np1
+# server-1
+sudo ./clock.sh start        # waits until every servo is below 1000 ns; prints offsets
+```
+
+## Runs (server-1)
+
+```
+cd ~/speculative-secure-forwarding-sim/testbed/twohost
+sudo ./run_twohost.sh baseline ~/ssf-data/nasdaq60     # tc forwarding only
+sudo ./run_twohost.sh ssf ~/ssf-data/nasdaq60          # speculative forwarding + off-path Suricata + gate
+sudo ./run_twohost.sh ssf-nogate ~/ssf-data/nasdaq60   # same, gate disabled
+sudo ./run_twohost.sh inline ~/ssf-data/nasdaq60       # Suricata inline IPS on the path
+sudo REPS=3 ./run_matrix_twohost.sh ~/ssf-data/nasdaq60
+sudo ./clock.sh stop                                   # at the end; re-enables NTP on server-2
+```
+
+Results are in `runs/<time>-<mode>/` (`summary.json`, `episodes.csv`, `run.log`, server-2 logs in `dut/`). `runs/` is not committed; it holds the raw captures. Only summaries and tables go into the paper repository.
+
+## Calibration (optional, recabling)
+
+Move one DAC so server-1 A0 (`eno1np0`) connects straight to server-1 A1 (`eno2np1`), then:
+```
+sudo ./clock.sh local
+sudo ./run_twohost.sh calib ~/ssf-data/nasdaq60
+```
+Put the cables back, `sudo ./clock.sh start`, and pass `--calib runs/<id>-calib` to `analyze_twohost.py` (or `CALIB=...` to the matrix script) to get the latency added by server-2.
+
+## What to call it in the paper
+
+"A two-server bare-metal testbed (2x Dell, Xeon Silver 4210, Intel X710 10 GbE, direct DAC links), replaying Databento captures at original timing, with one-way latency from NIC hardware timestamps on PTP-format probe packets." It is a real hardware testbed, but the DUT is a software data path (Linux tc and Suricata on a server), not a switch, FPGA or SmartNIC, and attacks carry a synthetic marker. State the probe interval and the clock error bound with every hardware latency number.

@@ -35,7 +35,9 @@ PACKET_OUTGOING = 4
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iface", default="cons0")
-    ap.add_argument("--sock", required=True)
+    ap.add_argument("--sock", default="", help="unix datagram socket for invalidations (single host)")
+    ap.add_argument("--inv-udp", default="", help="ADDR:PORT to receive invalidations over UDP (two-server testbed)")
+    ap.add_argument("--skip-udp-ports", default="", help="comma list of UDP ports that are not market data")
     ap.add_argument("--hold-us", type=float, default=2000.0)
     ap.add_argument("--every", type=int, default=1000, help="one benign order per this many frames")
     ap.add_argument("--log", required=True)
@@ -48,12 +50,20 @@ def main():
         p.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
     p.bind((a.iface, 0))
     p.setblocking(False)
-    if os.path.exists(a.sock):
-        os.unlink(a.sock)
-    inv = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-    inv.bind(a.sock)
-    os.chmod(a.sock, 0o666)
+    if a.inv_udp:
+        h, _, port = a.inv_udp.rpartition(":")
+        inv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        inv.bind((h, int(port)))
+    else:
+        if not a.sock:
+            ap.error("--sock or --inv-udp is required")
+        if os.path.exists(a.sock):
+            os.unlink(a.sock)
+        inv = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        inv.bind(a.sock)
+        os.chmod(a.sock, 0o666)
     inv.setblocking(False)
+    skip = {int(x) for x in a.skip_udp_ports.split(",") if x}
 
     hold = int(a.hold_us * 1000)
     held = collections.deque()  # (release_ns, created_ns, src, tainted)
@@ -100,7 +110,7 @@ def main():
                 if addr[2] == PACKET_OUTGOING:
                     continue
                 v = udp_view(fr)
-                if v is None:
+                if v is None or v[2] in skip or v[3] in skip:
                     continue
                 n += 1
                 src = socket.inet_ntoa(v[0])
@@ -116,7 +126,8 @@ def main():
     st["af_packet_drops"] = drops
     with open(a.log, "w") as f:
         json.dump({"hold_us": a.hold_us, "every": a.every, "counts": dict(st), "tainted_orders": tainted_log}, f)
-    os.unlink(a.sock)
+    if not a.inv_udp:
+        os.unlink(a.sock)
 
 
 if __name__ == "__main__":

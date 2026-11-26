@@ -16,3 +16,4 @@ results/*.zip
 
 # Phase 0 testbed run outputs (raw captures)
 testbed/phase0/runs/
+testbed/twohost/runs/

@@ -7,6 +7,7 @@ Every action is logged with CLOCK_REALTIME nanosecond timestamps to controller.j
 
   python3 controller.py --eve-sock /run/ssf-phase0/eve.sock --gate-sock /run/ssf-phase0/gate.sock \\
       --dev dut_in --log runs/X/controller.jsonl [--dry-run]
+  Two-server testbed: --dev eno1np0 --gate-udp 192.0.2.5:9999 (invalidation sent over the DUT egress link)
 """
 import argparse
 import datetime as dt
@@ -28,6 +29,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--eve-sock", required=True)
     ap.add_argument("--gate-sock", default="")
+    ap.add_argument("--gate-udp", default="", help="HOST:PORT of a gate on another machine (two-server testbed)")
     ap.add_argument("--dev", default="dut_in")
     ap.add_argument("--prio", type=int, default=10)
     ap.add_argument("--log", required=True)
@@ -41,6 +43,10 @@ def main():
     s.bind(a.eve_sock)
     os.chmod(a.eve_sock, 0o666)
     g = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) if a.gate_sock else None
+    gu = None
+    if a.gate_udp:
+        h, _, port = a.gate_udp.rpartition(":")
+        gu = (socket.socket(socket.AF_INET, socket.SOCK_DGRAM), (h, int(port)))
 
     blocked = set()
     n_alerts = 0
@@ -75,6 +81,11 @@ def main():
         if g is not None:
             try:
                 g.sendto(json.dumps({"src_ip": src, "t_ns": t_enf}).encode(), a.gate_sock)
+            except OSError:
+                pass
+        if gu is not None:
+            try:
+                gu[0].sendto(json.dumps({"src_ip": src, "t_ns": t_enf}).encode(), gu[1])
             except OSError:
                 pass
         log.write(json.dumps({"src_ip": src, "eve_pkt_ts_ns": eve_ts_ns(ev["timestamp"]), "t_read_ns": t_read,

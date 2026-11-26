@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Device under test (DUT) setup on server-2. run_twohost.sh calls this over SSH; it can also be run by hand.
+#
+#   sudo ./dut.sh up MODE RUNDIR      MODE = baseline | inline | ssf | calib
+#   sudo ./dut.sh down RUNDIR         stop, save counters and logs into RUNDIR
+#
+#   B0 (eno1np0, from server-1 A0) --tc ingress redirect--> B1 (eno2np1, to server-1 A1)
+#            |  tc mirror (ssf)
+#            v
+#        dut_mir --veth--> ids0 in netns ssf-ids: Suricata (off-path IDS) --EVE--> controller.py
+#                                                     controller: tc flower drop on B0 + UDP invalidation to the gate
+#   inline: no tc; Suricata AF_PACKET IPS bridges B0 <-> B1 in the root namespace.
+#
+# Environment: B0 [eno1np0] B1 [eno2np1] GATE [192.0.2.5:9999] IDS_THREADS [4]
+#              CPU_IDS [2-5] CPU_CTL [6] IDS_TPACKET [v3] BLOCK_TIMEOUT_MS [1]
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+P0=$HERE/../phase0
+B0=${B0:-eno1np0}; B1=${B1:-eno2np1}; GATE=${GATE:-192.0.2.5:9999}
+IDS_THREADS=${IDS_THREADS:-4}; CPU_IDS=${CPU_IDS:-2-5}; CPU_CTL=${CPU_CTL:-6}
+IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
+SOCK=/run/ssf-twohost
+
+clear_dut() {
+  for f in "$SOCK"/*.pid; do [ -f "$f" ] && kill -INT "$(cat "$f")" 2>/dev/null || true; done
+  sleep 2
+  for f in "$SOCK"/*.pid; do [ -f "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null || true; rm -f "$f"; done
+  tc qdisc del dev "$B0" clsact 2>/dev/null || true
+  tc qdisc del dev "$B1" clsact 2>/dev/null || true
+  ip netns del ssf-ids 2>/dev/null || true
+  ip link del dut_mir 2>/dev/null || true
+}
+
+capture_block() {
+  if [ "$IDS_TPACKET" = v3 ]; then
+    printf '    tpacket-v3: yes\n    block-size: 1048576\n    block-timeout: %s\n    ring-size: 65536' "$BLOCK_TIMEOUT_MS"
+  else
+    printf '    tpacket-v3: no\n    ring-size: 65536'
+  fi
+}
+
+mkconf() { # run rulefile evetype eve afpacket-block
+  sed -e "s#@LOGDIR@#$1#; s#@RULEDIR@#$P0/suricata#; s#@RULEFILE@#$2#; s#@EVETYPE@#$3#; s#@EVE@#$4#" \
+      "$P0/suricata/suricata-phase0.yaml" | awk -v blk="$5" '{ if ($0=="@AFPACKET@") print blk; else print }' > "$1/suricata.yaml"
+}
+
+start_bg() { # name cmd...   (detached so it survives the SSH session)
+  local n=$1; shift
+  setsid nohup "$@" > "$RUN/$n.out" 2>&1 < /dev/null &
+  echo $! > "$SOCK/$n.pid"
+}
+
+wait_suricata() {
+  for _ in $(seq 1 120); do grep -qi "engine started" "$RUN/suricata.out" "$RUN/suricata.log" 2>/dev/null && return 0; sleep 0.5; done
+  echo "Suricata did not start; see $RUN/suricata.out" >&2; exit 1
+}
+
+up() {
+  MODE=$1; RUN=$2
+  mkdir -p "$RUN" "$SOCK"
+  clear_dut
+  { uname -a; lscpu | grep -E 'Model name|^CPU\(s\)|NUMA node'; free -m | head -2; suricata -V 2>/dev/null | head -1;
+    ethtool -i "$B0" | head -3; cat /sys/class/net/"$B0"/device/numa_node; } > "$RUN/dut_machine.txt" 2>&1
+  ip link set "$B0" promisc on; ip link set "$B1" promisc on
+  ethtool -S "$B0" > "$RUN/ethtool_B0_before.txt" 2>&1 || true
+  ethtool -S "$B1" > "$RUN/ethtool_B1_before.txt" 2>&1 || true
+  ping -c 1 -W 1 -I "$B1" "${GATE%%:*}" > /dev/null 2>&1 || true   # resolve ARP before the run
+  case "$MODE" in
+    calib) echo "calib: server-2 is not on the path (A0 cabled directly to A1)";;
+    baseline)
+      tc qdisc add dev "$B0" clsact
+      tc filter add dev "$B0" ingress prio 100 matchall action mirred egress redirect dev "$B1" ;;
+    ssf)
+      ip netns add ssf-ids
+      ip link add dut_mir type veth peer name ids0 netns ssf-ids
+      ip link set dut_mir mtu 9000 up
+      ip -n ssf-ids link set lo up
+      ip -n ssf-ids link set ids0 mtu 9000 up promisc on
+      ethtool -K dut_mir gro off gso off tso off >/dev/null 2>&1 || true
+      ip netns exec ssf-ids ethtool -K ids0 gro off gso off tso off >/dev/null 2>&1 || true
+      ip netns exec ssf-ids sysctl -qw net.ipv6.conf.all.disable_ipv6=1
+      tc qdisc add dev "$B0" clsact
+      # controller.py adds flower drop rules at prio 10, ahead of this forwarding rule.
+      tc filter add dev "$B0" ingress prio 100 matchall \
+        action mirred egress mirror dev dut_mir pipe action mirred egress redirect dev "$B1"
+      start_bg controller taskset -c "$CPU_CTL" python3 "$P0/controller.py" --eve-sock "$SOCK/eve.sock" \
+        --gate-udp "$GATE" --dev "$B0" --log "$RUN/controller.jsonl"
+      until [ -S "$SOCK/eve.sock" ]; do sleep 0.1; done
+      mkconf "$RUN" ssf-phase0.rules unix_dgram "$SOCK/eve.sock" "  - interface: ids0
+    threads: $IDS_THREADS
+    cluster-id: 99
+    cluster-type: cluster_flow
+    use-mmap: yes
+$(capture_block)"
+      start_bg suricata ip netns exec ssf-ids taskset -c "$CPU_IDS" suricata -c "$RUN/suricata.yaml" --af-packet \
+        --runmode workers -l "$RUN" -k none
+      wait_suricata ;;
+    inline)
+      mkconf "$RUN" ssf-phase0-inline.rules regular eve.json "  - interface: $B0
+    threads: $IDS_THREADS
+    cluster-id: 98
+    cluster-type: cluster_flow
+    copy-mode: ips
+    copy-iface: $B1
+    use-mmap: yes
+    tpacket-v3: no
+    ring-size: 65536
+  - interface: $B1
+    threads: 1
+    cluster-id: 97
+    cluster-type: cluster_flow
+    copy-mode: ips
+    copy-iface: $B0
+    use-mmap: yes
+    tpacket-v3: no"
+      start_bg suricata taskset -c "$CPU_IDS" suricata -c "$RUN/suricata.yaml" --af-packet --runmode workers \
+        -l "$RUN" -k none
+      wait_suricata ;;
+    *) echo "MODE must be baseline, inline, ssf or calib" >&2; exit 2 ;;
+  esac
+  echo "dut up (mode=$MODE)"
+}
+
+down() {
+  RUN=$1
+  tc -s filter show dev "$B0" ingress > "$RUN/tc_B0_ingress.txt" 2>&1 || true
+  ethtool -S "$B0" > "$RUN/ethtool_B0_after.txt" 2>&1 || true
+  ethtool -S "$B1" > "$RUN/ethtool_B1_after.txt" 2>&1 || true
+  clear_dut
+  ip link set "$B0" promisc off; ip link set "$B1" promisc off
+  [ -n "${SUDO_USER:-}" ] && chown -R "$SUDO_USER": "$RUN"
+  echo "dut down"
+}
+
+case "${1:-}" in
+  up) up "${2:?mode}" "${3:?rundir}" ;;
+  down) down "${2:?rundir}" ;;
+  *) echo "usage: sudo $0 up MODE RUNDIR | down RUNDIR" >&2; exit 2 ;;
+esac

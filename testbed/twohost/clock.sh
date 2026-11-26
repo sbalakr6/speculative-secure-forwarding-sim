@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Clock setup for the two-server SSF testbed (run on server-1 with sudo; drives server-2 over SSH).
+#
+#   sudo ./clock.sh start     start PTP + phc2sys on both servers, wait until locked
+#   sudo ./clock.sh status    print the latest offsets
+#   sudo ./clock.sh stop      stop everything and re-enable NTP on server-2
+#   sudo ./clock.sh local     only lock the two server-1 PHCs to its system clock (calibration cabling,
+#                             where A0 is cabled straight to A1 and server-2 is not connected)
+#
+# Clock chain (server-1 is the reference; it keeps NTP):
+#   server-1 CLOCK_REALTIME --phc2sys--> PHC of A0 (eno1np0)       probe TX hardware stamps
+#   server-1 CLOCK_REALTIME --phc2sys--> PHC of A1 (eno2np1)       probe RX hardware stamps, PTP master
+#   A1 PHC --ptp4l (L2, hardware stamps, 16 Sync/s) over the A1-B1 cable--> B1 PHC on server-2
+#   server-2 B1 PHC --phc2sys--> server-2 CLOCK_REALTIME            controller / Suricata timestamps
+# NTP is switched off on server-2 while the testbed clock runs, because phc2sys now steers that clock.
+#
+# Environment: DUT [labuser@192.0.2.37]  A0 [eno1np0] A1 [eno2np1] B1 [eno2np1]  LOCK_NS [1000]
+set -uo pipefail
+DUT=${DUT:-labuser@192.0.2.37}
+A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B1=${B1:-eno2np1}
+LOCK_NS=${LOCK_NS:-1000}
+D=/run/ssf-clock
+USR=${SUDO_USER:-$USER}
+rsh() { sudo -u "$USR" ssh -o BatchMode=yes -o ConnectTimeout=5 "$DUT" "$@"; }
+
+gm_cfg() { cat <<C
+[global]
+priority1 1
+priority2 1
+network_transport L2
+time_stamping hardware
+tx_timestamp_timeout 50
+logSyncInterval -4
+logMinDelayReqInterval -4
+logAnnounceInterval 0
+C
+}
+slave_cfg() { cat <<C
+[global]
+slaveOnly 1
+network_transport L2
+time_stamping hardware
+tx_timestamp_timeout 50
+logMinDelayReqInterval -4
+C
+}
+
+last_offset() { # file regex-field  -> last absolute offset in ns
+  awk '/offset/ { for (i=1;i<=NF;i++) if ($i=="offset") v=$(i+1) } END { if (v=="") print "none"; else print (v<0?-v:v) }' "$1"
+}
+
+start() {
+  command -v ptp4l >/dev/null && command -v phc2sys >/dev/null || { echo "install linuxptp on server-1: sudo apt install linuxptp"; exit 1; }
+  rsh 'command -v ptp4l >/dev/null && command -v phc2sys >/dev/null && sudo -n true' \
+    || { echo "server-2: need SSH key login, passwordless sudo and linuxptp (see README)"; exit 1; }
+  stop >/dev/null 2>&1
+  mkdir -p $D
+  gm_cfg > $D/gm.cfg
+  setsid nohup phc2sys -s CLOCK_REALTIME -c "$A0" -O 0 -R 16 -m > $D/phc2sys_A0.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A0.pid
+  setsid nohup phc2sys -s CLOCK_REALTIME -c "$A1" -O 0 -R 16 -m > $D/phc2sys_A1.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A1.pid
+  setsid nohup ptp4l -f $D/gm.cfg -i "$A1" -m > $D/ptp4l_gm.log 2>&1 < /dev/null & echo $! > $D/ptp4l_gm.pid
+  rsh "sudo -n bash -s" <<R
+set -e
+mkdir -p $D
+cat > $D/slave.cfg <<'C'
+$(slave_cfg)
+C
+timedatectl set-ntp false
+setsid nohup ptp4l -f $D/slave.cfg -i $B1 -m > $D/ptp4l_slave.log 2>&1 < /dev/null & echo \$! > $D/ptp4l_slave.pid
+sleep 3
+setsid nohup phc2sys -s $B1 -c CLOCK_REALTIME -O 0 -R 16 -m > $D/phc2sys_B1.log 2>&1 < /dev/null & echo \$! > $D/phc2sys_B1.pid
+R
+  echo "waiting for lock (|offset| < $LOCK_NS ns on every servo, up to 120 s)"
+  for _ in $(seq 1 60); do
+    sleep 2
+    rsh "sudo -n cat $D/ptp4l_slave.log" > $D/ptp4l_slave.remote.log 2>/dev/null
+    rsh "sudo -n cat $D/phc2sys_B1.log" > $D/phc2sys_B1.remote.log 2>/dev/null
+    ok=1; line=""
+    for f in $D/phc2sys_A0.log $D/phc2sys_A1.log $D/ptp4l_slave.remote.log $D/phc2sys_B1.remote.log; do
+      v=$(last_offset "$f"); line="$line $(basename "$f" .log)=$v"
+      [ "$v" = none ] && { ok=0; continue; }
+      [ "$v" -lt "$LOCK_NS" ] || ok=0
+    done
+    echo " $line"
+    [ $ok = 1 ] && { echo "clock locked"; exit 0; }
+  done
+  echo "clock did not lock within 120 s; check $D/*.log here and on server-2"; exit 1
+}
+
+local_only() {
+  stop >/dev/null 2>&1
+  mkdir -p $D
+  setsid nohup phc2sys -s CLOCK_REALTIME -c "$A0" -O 0 -R 16 -m > $D/phc2sys_A0.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A0.pid
+  setsid nohup phc2sys -s CLOCK_REALTIME -c "$A1" -O 0 -R 16 -m > $D/phc2sys_A1.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A1.pid
+  sleep 10
+  echo "A0 offset $(last_offset $D/phc2sys_A0.log) ns, A1 offset $(last_offset $D/phc2sys_A1.log) ns"
+}
+
+status() {
+  for f in $D/phc2sys_A0.log $D/phc2sys_A1.log $D/ptp4l_gm.log; do echo "== server-1 $(basename "$f")"; tail -n 2 "$f" 2>/dev/null; done
+  for f in ptp4l_slave phc2sys_B1; do echo "== server-2 $f"; rsh "sudo -n tail -n 2 $D/$f.log" 2>/dev/null; done
+}
+
+stop() {
+  for p in $D/*.pid; do [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null; rm -f "$p"; done
+  rsh "sudo -n bash -c 'for p in $D/*.pid; do [ -f \$p ] && kill \$(cat \$p) 2>/dev/null; rm -f \$p; done; timedatectl set-ntp true'"
+  echo "clock stopped; NTP re-enabled on server-2"
+}
+
+case "${1:-}" in
+  start) start ;; local) local_only ;; status) status ;; stop) stop ;;
+  *) echo "usage: sudo $0 start|local|status|stop"; exit 2 ;;
+esac
