@@ -26,8 +26,11 @@ CFG=/etc/linuxptp
 USR=${SUDO_USER:-$USER}
 rsh() { sudo -u "$USR" ssh -o BatchMode=yes -o ConnectTimeout=5 "$DUT" "$@"; }
 
+# The X710 receive-timestamp filter only recognizes PTP version 2.0. linuxptp 4.x sends 2.1 by default,
+# which the NIC ignores ("received SYNC without timestamp"), so force minor version 0.
 gm_cfg() { cat <<C
 [global]
+ptp_minor_version 0
 priority1 1
 priority2 1
 network_transport L2
@@ -40,6 +43,7 @@ C
 }
 slave_cfg() { cat <<C
 [global]
+ptp_minor_version 0
 slaveOnly 1
 network_transport L2
 time_stamping hardware
