@@ -58,13 +58,76 @@ def probes(run):
         if int(t["tx_sw_ns"]) and int(r["rx_sw_ns"]):
             sw.append((int(r["rx_sw_ns"]) - int(t["tx_sw_ns"])) / 1000)
     t0 = hw_seq[0][1] if hw_seq else 0
+    rep0 = first_frame_ns(os.path.join(run, "rep.pcap"))
+    events = stall_events(hw_seq, t0, rep0, os.path.join(run, "rep.pcap"))
     outliers = [dict(seq=s, t_s=round((t - t0) / 1e9, 3), us=round(v, 3)) for s, t, v in hw_seq if v > 100]
     return dict(sent=len(tx), received=len(rx), lost=len(tx) - len(rx),
                 hw_over_50us=sum(1 for v in hw if v > 50), hw_over_100us=len(outliers),
                 hw_outliers_over_100us=sorted(outliers, key=lambda o: -o["us"])[:20],
+                replay_start_after_first_probe_s=round((rep0 - t0) / 1e9, 3) if rep0 and t0 else None,
+                stall_events=events,
                 tx_hw_stamped=sum(1 for r in tx.values() if int(r["tx_hw_ns"])),
                 rx_hw_stamped=sum(1 for r in rx.values() if int(r["rx_hw_ns"])),
                 probe_hw_us=stats(hw), probe_sw_us=stats(sw))
+
+
+def first_frame_ns(path):
+    try:
+        for ts, _ in p0.iter_frames(path):
+            return ts
+    except OSError:
+        return None
+    return None
+
+
+def stall_events(hw_seq, t0, rep0, rep_path, thr_us=100.0):
+    """Group consecutive probes over thr_us into events.
+
+    A path that stops forwarding for S ms and then releases its queue shows probes sent 1 ms apart
+    with latency falling by about 1 ms per probe; the first probe's latency approximates S and
+    first_tx + latency is the release time. For each event, report the replay offset and wall-clock
+    time (server-1 CLOCK_REALTIME, which the PHCs follow) so it can be matched against server-2 kernel
+    logs, and the replayed frame rate (frames per ms) in the 20 ms before the stall started.
+    """
+    ev, cur, last = [], None, None
+    for s, t, v in hw_seq:
+        if v > thr_us:
+            if cur is None or s - last > 2:
+                cur = dict(first_seq=s, tx_ns=t, peak_us=v, probes=0)
+                ev.append(cur)
+            cur["probes"] += 1
+            cur["peak_us"] = max(cur["peak_us"], v)
+            last = s
+    import datetime
+    for e in ev:
+        t = e.pop("tx_ns")
+        e["peak_us"] = round(e["peak_us"], 1)
+        e["probe_t_s"] = round((t - t0) / 1e9, 3)
+        e["replay_offset_s"] = round((t - rep0) / 1e9, 3) if rep0 else None
+        e["utc"] = datetime.datetime.fromtimestamp(t / 1e9, datetime.timezone.utc).isoformat(timespec="milliseconds")
+        e["_t"] = t
+    if ev and rep0:
+        win = [(e["_t"] - 20_000_000, e["_t"]) for e in ev]
+        cnt = [0] * len(ev)
+        mx = [0] * len(ev)
+        per = [dict() for _ in ev]
+        lo, hi = min(w[0] for w in win), max(w[1] for w in win)
+        for ts, _ in p0.iter_frames(rep_path):
+            if ts < lo:
+                continue
+            if ts > hi:
+                break
+            for i, (a, b) in enumerate(win):
+                if a <= ts < b:
+                    cnt[i] += 1
+                    ms = (ts - a) // 1_000_000
+                    per[i][ms] = per[i].get(ms, 0) + 1
+        for i, e in enumerate(ev):
+            e["replayed_frames_20ms_before"] = cnt[i]
+            e["max_frames_per_ms_20ms_before"] = max(per[i].values()) if per[i] else 0
+    for e in ev:
+        e.pop("_t", None)
+    return ev
 
 
 def servo_offsets(path):

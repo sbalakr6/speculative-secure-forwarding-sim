@@ -87,9 +87,14 @@ cleanup() {
   wait 2>/dev/null || true
   ip link set "$A1" promisc off 2>/dev/null || true
   if [ $dut_up = 1 ]; then
-    rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 ./testbed/twohost/dut.sh down $RDIR" || true
+    rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 ./testbed/twohost/dut.sh down $RDIR" 2>&1 | tee -a "$RUN/run.log" || true
     mkdir -p "$RUN/dut"
-    sudo -u "$USR" scp -q -o BatchMode=yes "$DUT:$RDIR/*" "$RUN/dut/" || echo "could not copy server-2 logs from $RDIR"
+    # tar over ssh: copies dot files and files owned by root, which scp with a glob did not
+    if rsh "sudo -n tar -C $RDIR -cf - ." | tar -C "$RUN/dut" -xf - 2>> "$RUN/run.log"; then
+      echo "copied server-2 files: $(ls "$RUN/dut" | wc -l)" | tee -a "$RUN/run.log"
+    else
+      echo "could not copy server-2 files from $RDIR" | tee -a "$RUN/run.log"
+    fi
     dut_up=0
   fi
 }
@@ -115,6 +120,7 @@ fi
 ip link set "$A1" promisc on
 ethtool -S "$A0" > "$RUN/ethtool_A0_before.txt" 2>&1 || true
 ethtool -S "$A1" > "$RUN/ethtool_A1_before.txt" 2>&1 || true
+cat /proc/net/softnet_stat > "$RUN/softnet_stat_before.txt"; cat /proc/interrupts > "$RUN/interrupts_before.txt"
 FILTER="not udp port 319 and not udp port $GATE_PORT and not ether proto 0x88f7 and not arp"
 
 taskset -c "$CPU_GATE" python3 "$P0/gate.py" --iface "$A1" --inv-udp "$GATE_ADDR:$GATE_PORT" \
@@ -137,10 +143,12 @@ pids+=($!)
 sleep 3
 
 echo "== replay ${PREFIX}.pcap at x$SPEED on $A0 ($MODE)" | tee -a "$RUN/run.log"
+date +%s%N > "$RUN/replay_cmd_ns.txt"
 taskset -c "$CPU_REPLAY" tcpreplay -i "$A0" --preload-pcap --multiplier="$SPEED" "${PREFIX}.pcap" 2>&1 | tee "$RUN/tcpreplay.txt"
 sleep 3
 ethtool -S "$A0" > "$RUN/ethtool_A0_after.txt" 2>&1 || true
 ethtool -S "$A1" > "$RUN/ethtool_A1_after.txt" 2>&1 || true
+cat /proc/net/softnet_stat > "$RUN/softnet_stat_after.txt"; cat /proc/interrupts > "$RUN/interrupts_after.txt"
 cleanup; trap - EXIT
 
 # clock servo lines written during this run

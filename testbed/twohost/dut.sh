@@ -55,6 +55,15 @@ wait_suricata() {
   echo "Suricata did not start; see $RUN/suricata.out" >&2; exit 1
 }
 
+# kernel state for attributing stalls: per-CPU softirq backlog/squeeze counters, i40e queue interrupts,
+# and a timestamp so the kernel log for the run window can be saved at the end.
+kstate() {
+  cat /proc/net/softnet_stat > "$1/softnet_stat_$2.txt" 2>&1 || true
+  cat /proc/interrupts > "$1/interrupts_$2.txt" 2>&1 || true
+  cat /proc/softirqs > "$1/softirqs_$2.txt" 2>&1 || true
+  [ "$2" = before ] && date +%s > "$1/.t_up"
+}
+
 up() {
   MODE=$1; RUN=$2
   mkdir -p "$RUN" "$SOCK"
@@ -64,6 +73,7 @@ up() {
   ip link set "$B0" promisc on; ip link set "$B1" promisc on
   ethtool -S "$B0" > "$RUN/ethtool_B0_before.txt" 2>&1 || true
   ethtool -S "$B1" > "$RUN/ethtool_B1_before.txt" 2>&1 || true
+  kstate "$RUN" before
   ping -c 1 -W 1 -I "$B1" "${GATE%%:*}" > /dev/null 2>&1 || true   # resolve ARP before the run
   case "$MODE" in
     calib) echo "calib: server-2 is not on the path (A0 cabled directly to A1)";;
@@ -126,6 +136,8 @@ down() {
   tc -s filter show dev "$B0" ingress > "$RUN/tc_B0_ingress.txt" 2>&1 || true
   ethtool -S "$B0" > "$RUN/ethtool_B0_after.txt" 2>&1 || true
   ethtool -S "$B1" > "$RUN/ethtool_B1_after.txt" 2>&1 || true
+  kstate "$RUN" after
+  journalctl -k --since "@$(cat "$RUN/.t_up" 2>/dev/null || echo 0)" --no-pager -o short-iso-precise > "$RUN/kernel_log.txt" 2>&1 || true
   clear_dut
   ip link set "$B0" promisc off; ip link set "$B1" promisc off
   [ -n "${SUDO_USER:-}" ] && chown -R "$SUDO_USER": "$RUN"

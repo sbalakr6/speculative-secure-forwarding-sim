@@ -92,3 +92,19 @@ def test_twohost_analyzer(tmp_path):
     s = json.load(open(run / "summary.json"))
     assert abs(s["probe"]["dut_added_hw_us_p50"] - (s["probe"]["probe_hw_us"]["p50"] - 1.0)) < 1e-9
     assert "| run |" in out
+
+
+def test_stall_events_groups_release_pattern():
+    import importlib.util, os
+    spec = importlib.util.spec_from_file_location(
+        "a2", os.path.join(os.path.dirname(__file__), "..", "testbed", "twohost", "analyze_twohost.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    t0 = 1_700_000_000_000_000_000
+    seq = [(i, t0 + i * 1_000_000, 11.0) for i in range(100)]
+    for k, i in enumerate(range(40, 48)):
+        seq[i] = (i, seq[i][1], 8000.0 - 1000 * k + 20)
+    seq[80] = (80, seq[80][1], 500.0)
+    ev = m.stall_events(seq, t0, None, "/nonexistent")
+    assert [e["first_seq"] for e in ev] == [40, 80]
+    assert ev[0]["probes"] == 8 and ev[0]["peak_us"] == 8020.0 and ev[0]["probe_t_s"] == 0.04
+    assert ev[0]["replay_offset_s"] is None
