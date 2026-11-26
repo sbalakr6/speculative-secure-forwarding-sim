@@ -86,8 +86,7 @@ C
 timedatectl set-ntp false
 pkill -x ptp4l || true; pkill -x phc2sys || true
 setsid nohup ptp4l -f $CFG/ssf-slave.conf -i $B1 -m > $D/ptp4l_slave.log 2>&1 < /dev/null & echo \$! > $D/ptp4l_slave.pid
-sleep 3
-setsid nohup phc2sys -s $B1 -c CLOCK_REALTIME -O 0 -R 16 -m > $D/phc2sys_B1.log 2>&1 < /dev/null & echo \$! > $D/phc2sys_B1.pid
+rm -f $D/phc2sys_B1.log
 R
   sleep 1
   if ! kill -0 "$(cat $D/ptp4l_gm.pid)" 2>/dev/null; then
@@ -98,7 +97,15 @@ R
   for _ in $(seq 1 60); do
     sleep 2
     rsh "sudo -n cat $D/ptp4l_slave.log" > $D/ptp4l_slave.remote.log 2>/dev/null
-    rsh "sudo -n cat $D/phc2sys_B1.log" > $D/phc2sys_B1.remote.log 2>/dev/null
+    # Start server-2's system-clock servo only after its NIC clock has locked to server-1. If it starts
+    # earlier, ptp4l later steps the NIC clock and phc2sys can only slew the system clock towards it.
+    # -S 0.0001 lets phc2sys step the system clock whenever it is more than 100 us off.
+    if [ "$(port_state $D/ptp4l_slave.remote.log "$B1")" = SLAVE ] && [ "$(last_offset $D/ptp4l_slave.remote.log)" != none ] \
+       && [ "$(last_offset $D/ptp4l_slave.remote.log)" -lt "$LOCK_NS" ] && ! rsh "test -f $D/phc2sys_B1.pid"; then
+      rsh "sudo -n bash -c 'setsid nohup phc2sys -s $B1 -c CLOCK_REALTIME -O 0 -R 16 -S 0.0001 -m > $D/phc2sys_B1.log 2>&1 < /dev/null & echo \$! > $D/phc2sys_B1.pid'"
+      echo "  server-2 NIC clock locked; starting server-2 system clock servo"
+    fi
+    rsh "sudo -n cat $D/phc2sys_B1.log" > $D/phc2sys_B1.remote.log 2>/dev/null || : > $D/phc2sys_B1.remote.log
     ok=1; line=""
     sst=$(port_state $D/ptp4l_slave.remote.log "$B1"); gst=$(port_state $D/ptp4l_gm.log "$A1")
     line=" server-1=$gst server-2=$sst"
