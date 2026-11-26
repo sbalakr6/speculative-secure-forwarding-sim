@@ -5,7 +5,7 @@ set -u
 ok(){ printf '  [OK]   %s\n' "$*"; }; bad(){ printf '  [FAIL] %s\n' "$*"; }; info(){ printf '  %s\n' "$*"; }
 echo "== Host"; info "$(hostname) | $(. /etc/os-release; echo "$PRETTY_NAME") | kernel $(uname -r)"
 grep -qi microsoft /proc/version && bad "WSL detected: use native Ubuntu" || ok "not WSL"
-v=$(systemd-detect-virt 2>/dev/null || echo unknown); [ "$v" = none ] && ok "bare metal" || info "virtualization: $v (timings will include hypervisor noise)"
+v=$(systemd-detect-virt 2>/dev/null); v=${v:-unknown}; [ "$v" = none ] && ok "bare metal" || info "virtualization: $v (timings will include hypervisor noise)"
 echo "== CPU / memory"
 info "$(lscpu | sed -n 's/^Model name:\s*//p') | $(nproc) logical CPUs | $(free -g | awk '/Mem:/{print $2" GB RAM"}')"
 g=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo n/a); info "CPU governor: $g"
@@ -13,7 +13,10 @@ echo "== Network interfaces"
 for i in $(ls /sys/class/net | grep -v '^lo$'); do
   sp=$(cat /sys/class/net/$i/speed 2>/dev/null || echo ?); st=$(cat /sys/class/net/$i/operstate)
   drv=$(ethtool -i "$i" 2>/dev/null | awk '/^driver:/{print $2}')
-  hw=$(ethtool -T "$i" 2>/dev/null | grep -qE 'hardware-receive|hw-receive' && echo yes || echo no)
+  ts=$(ethtool -T "$i" 2>/dev/null)
+  if echo "$ts" | grep -qE '^\s*all\s*$'; then hw="all-packets"
+  elif echo "$ts" | grep -q 'hardware-receive'; then hw="ptp-only"
+  else hw=no; fi
   ip4=$(ip -4 -o addr show "$i" | awk '{print $4}' | head -1)
   info "$i  state=$st  speed=${sp}Mb/s  driver=${drv:-?}  hw-rx-timestamps=$hw  ${ip4}"
 done

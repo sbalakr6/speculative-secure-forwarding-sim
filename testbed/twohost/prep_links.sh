@@ -22,5 +22,10 @@ for i in "$@"; do
   ethtool -T "$i" | sed -n '/Capabilities/,$p' | sed 's/^/    /'
 done
 echo "=== PTP hardware clocks (same index on both ports = one shared clock, no phc2sys needed)"
-for i in "$@"; do echo "  $i -> PHC $(ethtool -T "$i" | awk -F': ' '/PTP Hardware Clock/{print $2}')"; done
+for i in "$@"; do echo "  $i -> PHC $(ethtool -T "$i" | awk -F': ' '/PTP Hardware Clock|Hardware timestamp provider index/{print $2; exit}')"; done
+echo "=== Receive timestamp coverage"
+for i in "$@"; do
+  if ethtool -T "$i" | grep -qE '^\s*all\s*$'; then echo "  $i: every received packet (filter 'all')"
+  else echo "  $i: PTP-format packets only (no 'all' filter); use PTP-format latency probes or a card with 'all'"; fi
+done
 echo "=== IP forwarding (must be 0 on both servers): $(sysctl -n net.ipv4.ip_forward)"
