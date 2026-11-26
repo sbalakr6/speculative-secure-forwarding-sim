@@ -37,6 +37,8 @@ SCM_TIMESTAMPING = 37
 SO_BINDTODEVICE = 25
 SOF_TX_HARDWARE, SOF_TX_SOFTWARE, SOF_RX_HARDWARE, SOF_RX_SOFTWARE = 1, 2, 4, 8
 SOF_SOFTWARE, SOF_RAW_HARDWARE, SOF_OPT_ID, SOF_OPT_TSONLY = 16, 64, 128, 2048
+# Without OPT_TX_SWHW the kernel skips the software TX stamp when the NIC will hardware-stamp the packet.
+SOF_OPT_TX_SWHW = 1 << 14
 MSG_ERRQUEUE = 0x2000
 IP_RECVERR = 11
 SO_EE_ORIGIN_TIMESTAMPING = 4
@@ -140,7 +142,7 @@ def run_tx(a):
     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 0)
     s.setsockopt(socket.SOL_SOCKET, SO_TIMESTAMPING, SOF_TX_HARDWARE | SOF_TX_SOFTWARE | SOF_SOFTWARE |
-                 SOF_RAW_HARDWARE | SOF_OPT_ID | SOF_OPT_TSONLY)
+                 SOF_RAW_HARDWARE | SOF_OPT_ID | SOF_OPT_TSONLY | SOF_OPT_TX_SWHW)
     s.setblocking(False)
     rows = {}
     stop = _stopper()

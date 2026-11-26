@@ -47,15 +47,21 @@ def probes(run):
     for r in csv.DictReader(open(rp)):
         rx.setdefault(int(r["seq"]), r)
     hw, sw = [], []
-    for s, r in rx.items():
+    hw_seq = []
+    for s, r in sorted(rx.items()):
         t = tx.get(s)
         if not t:
             continue
         if int(t["tx_hw_ns"]) and int(r["rx_hw_ns"]):
             hw.append((int(r["rx_hw_ns"]) - int(t["tx_hw_ns"])) / 1000)
+            hw_seq.append((s, int(t["tx_hw_ns"]), hw[-1]))
         if int(t["tx_sw_ns"]) and int(r["rx_sw_ns"]):
             sw.append((int(r["rx_sw_ns"]) - int(t["tx_sw_ns"])) / 1000)
+    t0 = hw_seq[0][1] if hw_seq else 0
+    outliers = [dict(seq=s, t_s=round((t - t0) / 1e9, 3), us=round(v, 3)) for s, t, v in hw_seq if v > 100]
     return dict(sent=len(tx), received=len(rx), lost=len(tx) - len(rx),
+                hw_over_50us=sum(1 for v in hw if v > 50), hw_over_100us=len(outliers),
+                hw_outliers_over_100us=sorted(outliers, key=lambda o: -o["us"])[:20],
                 tx_hw_stamped=sum(1 for r in tx.values() if int(r["tx_hw_ns"])),
                 rx_hw_stamped=sum(1 for r in rx.values() if int(r["rx_hw_ns"])),
                 probe_hw_us=stats(hw), probe_sw_us=stats(sw))
