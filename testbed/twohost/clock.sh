@@ -3,6 +3,7 @@
 #
 #   sudo ./clock.sh start     start PTP + phc2sys on both servers, wait until locked
 #   sudo ./clock.sh status    print the latest offsets
+#   sudo ./clock.sh diag      show PTP state, processes and whether PTP frames reach server-2
 #   sudo ./clock.sh stop      stop everything and re-enable NTP on server-2
 #   sudo ./clock.sh local     only lock the two server-1 PHCs to its system clock (calibration cabling,
 #                             where A0 is cabled straight to A1 and server-2 is not connected)
@@ -45,8 +46,16 @@ logMinDelayReqInterval -4
 C
 }
 
-last_offset() { # file regex-field  -> last absolute offset in ns
-  awk '/offset/ { for (i=1;i<=NF;i++) if ($i=="offset") v=$(i+1) } END { if (v=="") print "none"; else print (v<0?-v:v) }' "$1"
+last_offset() { # log file -> latest absolute clock offset in ns, or "none"
+  # phc2sys and per-message ptp4l lines: "... offset -12 s2 freq ..."
+  # ptp4l at more than 1 Sync/s prints a 1 s summary instead: "rms 7 max 15 freq ..." (max is used)
+  awk '/ offset /{ for (i=1;i<=NF;i++) if ($i=="offset") v=$(i+1) }
+       /: rms /{ for (i=1;i<=NF;i++) if ($i=="max") v=$(i+1) }
+       END { if (v=="") print "none"; else { v+=0; print (v<0?-v:v) } }' "$1"
+}
+
+port_state() { # ptp4l log, interface -> last state of that port (MASTER, SLAVE, UNCALIBRATED, LISTENING, FAULTY)
+  awk -v p="($2):" 'index($0, p) && / to [A-Z_]+ on /{ for (i=1;i<=NF;i++) if ($i=="to") st=$(i+1) } END { print (st==""?"none":st) }' "$1"
 }
 
 start() {
@@ -54,6 +63,8 @@ start() {
   rsh 'command -v ptp4l >/dev/null && command -v phc2sys >/dev/null && sudo -n true' \
     || { echo "server-2: need SSH key login, passwordless sudo and linuxptp (see README)"; exit 1; }
   stop >/dev/null 2>&1
+  pkill -x ptp4l 2>/dev/null; pkill -x phc2sys 2>/dev/null
+  rsh "sudo -n pkill -x ptp4l; sudo -n pkill -x phc2sys" 2>/dev/null
   mkdir -p $D
   gm_cfg > $D/gm.cfg
   setsid nohup phc2sys -s CLOCK_REALTIME -c "$A0" -O 0 -R 16 -m > $D/phc2sys_A0.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A0.pid
@@ -66,6 +77,7 @@ cat > $D/slave.cfg <<'C'
 $(slave_cfg)
 C
 timedatectl set-ntp false
+pkill -x ptp4l || true; pkill -x phc2sys || true
 setsid nohup ptp4l -f $D/slave.cfg -i $B1 -m > $D/ptp4l_slave.log 2>&1 < /dev/null & echo \$! > $D/ptp4l_slave.pid
 sleep 3
 setsid nohup phc2sys -s $B1 -c CLOCK_REALTIME -O 0 -R 16 -m > $D/phc2sys_B1.log 2>&1 < /dev/null & echo \$! > $D/phc2sys_B1.pid
@@ -76,6 +88,9 @@ R
     rsh "sudo -n cat $D/ptp4l_slave.log" > $D/ptp4l_slave.remote.log 2>/dev/null
     rsh "sudo -n cat $D/phc2sys_B1.log" > $D/phc2sys_B1.remote.log 2>/dev/null
     ok=1; line=""
+    sst=$(port_state $D/ptp4l_slave.remote.log "$B1"); gst=$(port_state $D/ptp4l_gm.log "$A1")
+    line=" server-1=$gst server-2=$sst"
+    [ "$sst" = SLAVE ] || ok=0
     for f in $D/phc2sys_A0.log $D/phc2sys_A1.log $D/ptp4l_slave.remote.log $D/phc2sys_B1.remote.log; do
       v=$(last_offset "$f"); line="$line $(basename "$f" .log)=$v"
       [ "$v" = none ] && { ok=0; continue; }
@@ -84,7 +99,7 @@ R
     echo " $line"
     [ $ok = 1 ] && { echo "clock locked"; exit 0; }
   done
-  echo "clock did not lock within 120 s; check $D/*.log here and on server-2"; exit 1
+  echo "clock did not lock within 120 s"; diag; exit 1
 }
 
 local_only() {
@@ -94,6 +109,16 @@ local_only() {
   setsid nohup phc2sys -s CLOCK_REALTIME -c "$A1" -O 0 -R 16 -m > $D/phc2sys_A1.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A1.pid
   sleep 10
   echo "A0 offset $(last_offset $D/phc2sys_A0.log) ns, A1 offset $(last_offset $D/phc2sys_A1.log) ns"
+}
+
+diag() {
+  echo "== server-1 ptp4l (master on $A1)"; tail -n 6 $D/ptp4l_gm.log 2>/dev/null
+  echo "== server-2 ptp4l (slave on $B1)"; rsh "sudo -n tail -n 6 $D/ptp4l_slave.log" 2>/dev/null
+  echo "== processes"; pgrep -a ptp4l; pgrep -a phc2sys; rsh "pgrep -a ptp4l; pgrep -a phc2sys" | sed 's/^/server-2: /'
+  echo "== PTP frames arriving on server-2 $B1 (5 s)"
+  rsh "sudo -n timeout 5 tcpdump -i $B1 -c 5 -nn -e ether proto 0x88f7 2>&1 | tail -n 7"
+  echo "== other time services on server-2"
+  rsh "systemctl is-active chrony chronyd systemd-timesyncd ptp4l phc2sys 2>/dev/null | paste -sd' '"
 }
 
 status() {
@@ -108,6 +133,6 @@ stop() {
 }
 
 case "${1:-}" in
-  start) start ;; local) local_only ;; status) status ;; stop) stop ;;
-  *) echo "usage: sudo $0 start|local|status|stop"; exit 2 ;;
+  start) start ;; local) local_only ;; status) status ;; diag) diag ;; stop) stop ;;
+  *) echo "usage: sudo $0 start|local|status|diag|stop"; exit 2 ;;
 esac

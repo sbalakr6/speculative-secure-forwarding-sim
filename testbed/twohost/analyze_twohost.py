@@ -65,7 +65,7 @@ def servo_offsets(path):
     v = []
     try:
         for line in open(path):
-            m = re.search(r"offset\s+(-?\d+)", line)
+            m = re.search(r" offset\s+(-?\d+)", line) or re.search(r": rms\s+\d+\s+max\s+(-?\d+)", line)
             if m:
                 v.append(abs(int(m.group(1))))
     except OSError:

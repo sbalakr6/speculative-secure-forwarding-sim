@@ -73,7 +73,8 @@ Probes measure the path latency seen at the probe instants; they are a sample, n
 cd ~/speculative-secure-forwarding-sim/testbed/twohost
 sudo ./prep_links.sh eno1np0 eno2np1
 # server-1
-sudo ./clock.sh start        # waits until every servo is below 1000 ns; prints offsets
+sudo ./clock.sh start        # waits until server-2 is SLAVE and every servo is below 1000 ns
+# if it does not lock: sudo ./clock.sh diag
 ```
 
 ## Runs (server-1)
