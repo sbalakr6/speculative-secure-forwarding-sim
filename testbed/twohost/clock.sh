@@ -21,6 +21,8 @@ DUT=${DUT:-labuser@192.0.2.37}
 A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B1=${B1:-eno2np1}
 LOCK_NS=${LOCK_NS:-1000}
 D=/run/ssf-clock
+# Ubuntu confines ptp4l with AppArmor: it may only read config files under /etc/linuxptp/.
+CFG=/etc/linuxptp
 USR=${SUDO_USER:-$USER}
 rsh() { sudo -u "$USR" ssh -o BatchMode=yes -o ConnectTimeout=5 "$DUT" "$@"; }
 
@@ -66,22 +68,28 @@ start() {
   pkill -x ptp4l 2>/dev/null; pkill -x phc2sys 2>/dev/null
   rsh "sudo -n pkill -x ptp4l; sudo -n pkill -x phc2sys" 2>/dev/null
   mkdir -p $D
-  gm_cfg > $D/gm.cfg
+  mkdir -p $CFG; gm_cfg > $CFG/ssf-gm.conf
   setsid nohup phc2sys -s CLOCK_REALTIME -c "$A0" -O 0 -R 16 -m > $D/phc2sys_A0.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A0.pid
   setsid nohup phc2sys -s CLOCK_REALTIME -c "$A1" -O 0 -R 16 -m > $D/phc2sys_A1.log 2>&1 < /dev/null & echo $! > $D/phc2sys_A1.pid
-  setsid nohup ptp4l -f $D/gm.cfg -i "$A1" -m > $D/ptp4l_gm.log 2>&1 < /dev/null & echo $! > $D/ptp4l_gm.pid
+  setsid nohup ptp4l -f $CFG/ssf-gm.conf -i "$A1" -m > $D/ptp4l_gm.log 2>&1 < /dev/null & echo $! > $D/ptp4l_gm.pid
   rsh "sudo -n bash -s" <<R
 set -e
 mkdir -p $D
-cat > $D/slave.cfg <<'C'
+mkdir -p $CFG
+cat > $CFG/ssf-slave.conf <<'C'
 $(slave_cfg)
 C
 timedatectl set-ntp false
 pkill -x ptp4l || true; pkill -x phc2sys || true
-setsid nohup ptp4l -f $D/slave.cfg -i $B1 -m > $D/ptp4l_slave.log 2>&1 < /dev/null & echo \$! > $D/ptp4l_slave.pid
+setsid nohup ptp4l -f $CFG/ssf-slave.conf -i $B1 -m > $D/ptp4l_slave.log 2>&1 < /dev/null & echo \$! > $D/ptp4l_slave.pid
 sleep 3
 setsid nohup phc2sys -s $B1 -c CLOCK_REALTIME -O 0 -R 16 -m > $D/phc2sys_B1.log 2>&1 < /dev/null & echo \$! > $D/phc2sys_B1.pid
 R
+  sleep 1
+  if ! kill -0 "$(cat $D/ptp4l_gm.pid)" 2>/dev/null; then
+    echo "server-1 ptp4l exited:"; head -n 5 $D/ptp4l_gm.log; exit 1; fi
+  if ! rsh "sudo -n kill -0 \$(sudo -n cat $D/ptp4l_slave.pid)" 2>/dev/null; then
+    echo "server-2 ptp4l exited:"; rsh "sudo -n head -n 5 $D/ptp4l_slave.log"; exit 1; fi
   echo "waiting for lock (|offset| < $LOCK_NS ns on every servo, up to 120 s)"
   for _ in $(seq 1 60); do
     sleep 2
