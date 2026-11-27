@@ -69,8 +69,18 @@ if [ "$MODE" != calib ]; then
   rsh "sudo -n true" || { echo "server-2: SSH key login and passwordless sudo are required (README step 2)" >&2; exit 1; }
   [ -f $CLK/ptp4l_gm.pid ] && kill -0 "$(cat $CLK/ptp4l_gm.pid)" 2>/dev/null \
     || { echo "testbed clock is not running: sudo ./clock.sh start" >&2; exit 1; }
+  c=$(rsh "cat /sys/class/net/$B0/carrier /sys/class/net/$B1/carrier" 2>/dev/null | tr -d '\n')
+  [ "$c" = 11 ] || { echo "server-2 $B0/$B1 carrier=$c; both must be cabled to server-1" >&2; exit 1; }
 else
   [ -f $CLK/phc2sys_A0.pid ] || { echo "run: sudo ./clock.sh local" >&2; exit 1; }
+  # the calibration path must be one cable A0 -> A1 with server-2 off the path
+  c=$(rsh "cat /sys/class/net/$B0/carrier /sys/class/net/$B1/carrier" 2>/dev/null | tr -d '\n')
+  case "$c" in
+    00) echo "calib: server-2 $B0 and $B1 have no link (off the path)" ;;
+    "") echo "calib: could not reach server-2 to check its links; continuing" ;;
+    *)  echo "calib: server-2 $B0/$B1 carrier=$c, so server-2 is still cabled. Connect $A0 directly to $A1 first." >&2; exit 1 ;;
+  esac
+  rsh "sudo -n tc filter show dev $B0 ingress" 2>/dev/null | grep -q . && echo "warning: server-2 still has a tc rule on $B0" >&2
 fi
 declare -A L0
 for f in $CLK/phc2sys_A0.log $CLK/phc2sys_A1.log $CLK/ptp4l_gm.log; do L0[$f]=$(wc -l < "$f" 2>/dev/null || echo 0); done
