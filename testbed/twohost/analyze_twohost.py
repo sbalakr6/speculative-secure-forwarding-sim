@@ -59,6 +59,7 @@ def probes(run):
             sw.append((int(r["rx_sw_ns"]) - int(t["tx_sw_ns"])) / 1000)
     t0 = hw_seq[0][1] if hw_seq else 0
     rep0 = first_frame_ns(os.path.join(run, "rep.pcap"))
+    rep_end = (rep0 or 0) + replay_seconds(run) * 1_000_000_000
     events = stall_events(hw_seq, t0, rep0, os.path.join(run, "rep.pcap"))
     outliers = [dict(seq=s, t_s=round((t - t0) / 1e9, 3), us=round(v, 3)) for s, t, v in hw_seq if v > 100]
     return dict(sent=len(tx), received=len(rx), lost=len(tx) - len(rx),
@@ -68,7 +69,17 @@ def probes(run):
                 stall_events=events,
                 tx_hw_stamped=sum(1 for r in tx.values() if int(r["tx_hw_ns"])),
                 rx_hw_stamped=sum(1 for r in rx.values() if int(r["rx_hw_ns"])),
-                probe_hw_us=stats(hw), probe_sw_us=stats(sw))
+                probe_hw_us=stats(hw), probe_sw_us=stats(sw),
+                probe_hw_us_during_replay=stats([v for _, t, v in hw_seq if rep0 and rep0 <= t <= rep_end]),
+                probe_hw_us_outside_replay=stats([v for _, t, v in hw_seq if not (rep0 and rep0 <= t <= rep_end)]))
+
+
+def replay_seconds(run):
+    try:
+        m = re.search(r"sent in ([\d.]+) seconds", open(os.path.join(run, "tcpreplay.txt")).read())
+        return float(m.group(1)) if m else 0.0
+    except OSError:
+        return 0.0
 
 
 def first_frame_ns(path):

@@ -72,10 +72,26 @@ Probes measure the path latency seen at the probe instants; they are a sample, n
 # both servers
 cd ~/speculative-secure-forwarding-sim/testbed/twohost
 sudo ./prep_links.sh eno1np0 eno2np1
+sudo ./tune.sh cpu           # or "nic"; settings are lost on reboot (see Host tuning)
 # server-1
 sudo ./clock.sh start        # waits until server-2 is SLAVE and every servo is below 1000 ns
 # if it does not lock: sudo ./clock.sh diag
 ```
+
+## Host tuning
+
+BIOS (both servers): Logical Processor off, System Profile Custom, C States off, C1E off, CPU Power Management
+Maximum Performance. On these servers the BIOS left C1E enabled and Linux kept the `schedutil` governor
+(cores idled at 1.0 GHz), so `tune.sh` enforces the CPU settings at runtime:
+
+| Level | What it does |
+|---|---|
+| `tune.sh cpu` | disables idle states with exit latency above 2 us (C1E, C6) and sets the `performance` governor |
+| `tune.sh nic` | `cpu` plus irqbalance stopped and X710 interrupt moderation off (`rx-usecs 0 tx-usecs 0`, adaptive off) |
+| `tune.sh restore` | undoes both |
+
+Measure each level as its own step and use the same level for every mode in a comparison. `run_twohost.sh`
+saves `tune.sh show` from both servers into each run (`tune_server1.txt`, `tune_server2.txt`).
 
 ## Runs (server-1)
 

@@ -108,6 +108,8 @@ cat > "$RUN/config.json" <<J
  "probe_us":$PROBE_US,"ids_threads":$IDS_THREADS,"ids_tpacket":"$IDS_TPACKET","block_timeout_ms":$BLOCK_TIMEOUT_MS,
  "a0":"$A0","a1":"$A1","b0":"$B0","b1":"$B1"}
 J
+"$HERE/tune.sh" show $A0 $A1 > "$RUN/tune_server1.txt" 2>&1 || true
+[ "$MODE" != calib ] && { rsh "cd $REMOTE_REPO && sudo -n ./testbed/twohost/tune.sh show $B0 $B1" > "$RUN/tune_server2.txt" 2>&1 || true; }
 cp "${PREFIX}_truth.csv" "$RUN/truth.csv"; cp "${PREFIX}_meta.json" "$RUN/traffic_meta.json" 2>/dev/null || true
 
 if [ "$MODE" != calib ]; then
