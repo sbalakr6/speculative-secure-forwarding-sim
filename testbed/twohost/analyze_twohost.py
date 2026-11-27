@@ -227,6 +227,8 @@ def main():
     ap.add_argument("--calib", default="", help="calibration run directory (direct A0-A1 cable)")
     a = ap.parse_args()
     calib = None
+    if a.calib and not os.path.exists(os.path.join(a.calib, "rep.pcap")):
+        sys.exit(f"{a.calib} is not a completed run (no rep.pcap); pass a finished calib run")
     if a.calib:
         cp = os.path.join(a.calib, "summary.json")
         calib = json.load(open(cp)) if os.path.exists(cp) else analyze(a.calib)

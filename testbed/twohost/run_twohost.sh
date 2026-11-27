@@ -62,7 +62,6 @@ CPU_GATE=${CPU_GATE:-${LC[3]}}; CPU_DUMP=${CPU_DUMP:-${LC[4]},${LC[5]}}
 
 ID=$(date -u +%Y%m%dT%H%M%SZ)-$MODE
 RUN=$OUTROOT/$ID; RDIR=/tmp/ssf-twohost/$ID
-mkdir -p "$RUN"
 rsh() { sudo -u "$USR" ssh -o BatchMode=yes -o ConnectTimeout=5 "$DUT" "$@"; }
 
 if [ "$MODE" != calib ]; then
@@ -82,6 +81,7 @@ else
   esac
   rsh "sudo -n tc filter show dev $B0 ingress" 2>/dev/null | grep -q . && echo "warning: server-2 still has a tc rule on $B0" >&2
 fi
+mkdir -p "$RUN"   # only after the pre-run checks pass, so a refused run leaves no empty folder
 declare -A L0
 for f in $CLK/phc2sys_A0.log $CLK/phc2sys_A1.log $CLK/ptp4l_gm.log; do L0[$f]=$(wc -l < "$f" 2>/dev/null || echo 0); done
 if [ "$MODE" != calib ]; then
