@@ -130,7 +130,7 @@ Settings the campaign exports, and why:
 - `IRQ_CPU=16` (B0 and A0 queue 0) and `IRQ_CPU_A1=18` (A1 queue 0 on its own core). Sharing one core for A0 transmit completions and A1 receive overflowed A1's ring on NYSE bursts. The softirq threads of both cores are reset at the end of each run, and `config.json` records `irq_cpu_a1`.
 - `HOLD_US=2000`: the live gate enforces a 2 ms hold as a reference; `analyze_twohost.py` evaluates the watermark and hold policies from `gate_events.json`.
 
-Each run's captures are compressed with zstd once its `summary.json` exists, which keeps a 60-run campaign within about 70 GB. `analyze_twohost.py --compare` builds `COMPARE.md` from `summary.json` alone, so it still works after compression. Copy `summary.json`, `config.json` and `traffic_meta.json` of each run into `results/twohost/summaries/`, then run `python3 experiments/collect_twohost.py` and `python3 experiments/make_campaign_fig.py`.
+Each run's captures are compressed with zstd once its `summary.json` exists, so a full campaign fits on server-1's disk. `analyze_twohost.py --compare` builds `COMPARE.md` from `summary.json` alone, so it still works after compression. Copy `summary.json`, `config.json` and `traffic_meta.json` of each run into `results/twohost/summaries/`, then run `python3 experiments/collect_twohost.py` and `python3 experiments/make_campaign_fig.py`.
 
 ## Calibration (optional, recabling)
 
