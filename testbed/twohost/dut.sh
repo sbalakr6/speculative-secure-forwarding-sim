@@ -61,7 +61,8 @@ kstate() {
   cat /proc/net/softnet_stat > "$1/softnet_stat_$2.txt" 2>&1 || true
   cat /proc/interrupts > "$1/interrupts_$2.txt" 2>&1 || true
   cat /proc/softirqs > "$1/softirqs_$2.txt" 2>&1 || true
-  [ "$2" = before ] && date +%s > "$1/.t_up"
+  if [ "$2" = before ]; then date +%s > "$1/.t_up"; fi
+  return 0
 }
 
 up() {
