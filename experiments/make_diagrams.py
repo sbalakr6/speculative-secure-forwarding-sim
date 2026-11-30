@@ -11,7 +11,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FIG = os.path.join(ROOT, "figures")
+FIG = os.environ.get("SSF_FIG_DIR", os.path.join(ROOT, "figures"))
+NO_TITLE = os.environ.get("SSF_NO_TITLE") == "1"  # journal figures carry captions, not titles
 
 C = dict(data="#DCEBFA", insp="#FDE9D2", ctrl="#E4F4E1", bad="#F9D9D9", gate="#EDE3F6",
          real="#DCEBFA", model="#FDE9D2", out="#D6EFEF", env="#F2F2F2")
@@ -50,7 +51,7 @@ def arrow(ax, p, q, label=None, ls="-", color=EDGE, lpos=0.5, loff=(0.0, 0.08), 
 def ssf_flow():
     fig, ax = plt.subplots(figsize=(13, 9.2))
     ax.set_xlim(0, 13); ax.set_ylim(0, 9.4); ax.axis("off")
-    ax.text(6.5, 9.15, "Figure 1. Speculative Secure Forwarding: packet, verdict and order flow",
+    if not NO_TITLE: ax.text(6.5, 9.15, "Figure 1. Speculative Secure Forwarding: packet, verdict and order flow",
             ha="center", fontsize=13, fontweight="bold")
 
     a = box(ax, 4.9, 8.05, 3.2, 0.7, "Market-data packet arrives\nchannel j, sequence s", C["data"])
@@ -101,7 +102,7 @@ def ssf_flow():
 def eval_pipeline():
     fig, ax = plt.subplots(figsize=(13, 8.4))
     ax.set_xlim(0, 13); ax.set_ylim(0, 8.6); ax.axis("off")
-    ax.text(6.5, 8.35, "Figure 2. Evaluation pipeline: real packet timing in, modeled attacks and defenses",
+    if not NO_TITLE: ax.text(6.5, 8.35, "Figure 2. Evaluation pipeline: real packet timing in, modeled attacks and defenses",
             ha="center", fontsize=13, fontweight="bold")
 
     p = box(ax, 0.3, 6.6, 3.4, 1.25, "Databento sample PCAPs\nCME MDP 3.0, Nasdaq ITCH,\nNYSE Pillar, Eurex EOBI,\nIEX DEEP (6 captures)", C["real"], fs=9.5)

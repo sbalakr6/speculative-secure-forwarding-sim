@@ -1,0 +1,7 @@
+Highlights
+
+- Forwards market data at once and inspects mirrored copies off the critical path
+- Network-calculus bound caps per-flow exposure; a backlog guard keeps it under floods
+- Bounds held in 82,609 simulated attack episodes on real timing from five venues
+- 10GbE testbed: SSF path adds 0.7 µs median latency vs 8.3 µs for inline Suricata
+- A 2 ms commit-gate hold blocked all tainted orders but delays every order by 2 ms
