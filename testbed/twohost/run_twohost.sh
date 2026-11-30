@@ -49,6 +49,11 @@ pin_q0() { # dev...
     cat /proc/irq/$irq/smp_affinity_list > "/run/ssf-irq-$d" 2>/dev/null
     echo "$IRQ_CPU" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
   done
+  # one CPU now carries every packet: a larger softirq budget, and real-time priority for that CPU's
+  # ksoftirqd, so work deferred after a budget squeeze is not delayed by milliseconds
+  [ -f /run/ssf-irq-sysctl ] || sysctl -n net.core.netdev_budget net.core.netdev_budget_usecs | paste -sd' ' > /run/ssf-irq-sysctl
+  sysctl -qw net.core.netdev_budget=1000 net.core.netdev_budget_usecs=8000
+  local k; k=$(pgrep -x "ksoftirqd/$IRQ_CPU"); [ -n "$k" ] && chrt -f -p 50 "$k" 2>/dev/null || true
 }
 unpin_q0() {
   for d in "$@"; do
@@ -57,6 +62,11 @@ unpin_q0() {
     [ -n "$irq" ] && cat "/run/ssf-irq-$d" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
     rm -f "/run/ssf-irq-$d"
   done
+  if [ -f /run/ssf-irq-sysctl ]; then
+    read -r b u < /run/ssf-irq-sysctl
+    sysctl -qw net.core.netdev_budget="$b" net.core.netdev_budget_usecs="$u"; rm -f /run/ssf-irq-sysctl
+    local k; k=$(pgrep -x "ksoftirqd/$IRQ_CPU"); [ -n "$k" ] && chrt -o -p 0 "$k" 2>/dev/null || true
+  fi
 }
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 
