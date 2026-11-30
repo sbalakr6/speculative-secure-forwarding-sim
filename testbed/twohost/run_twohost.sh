@@ -42,18 +42,23 @@ CLK=/run/ssf-clock
 # RSS1: move the RX queue 0 interrupt of each port to a CPU of its own (IRQ_CPU), so the single queue does
 # not share CPU 0 with housekeeping work. The previous affinity is restored afterwards.
 IRQ_CPU=${IRQ_CPU:-16}
-pin_q0() { # dev...
+# A1's single receive queue gets a CPU of its own (IRQ_CPU_A1), apart from A0's transmit completions:
+# with both on one CPU, NYSE bursts (about 0.5 Mpps over 1 ms) overflowed A1's 8160-slot RX ring
+# (rx_missed_errors on server-1; server-2 saw no drops).
+IRQ_CPU_A1=${IRQ_CPU_A1:-18}
+pin_q0() { # dev... (CPU from PIN_CPU, default IRQ_CPU)
+  local cpu=${PIN_CPU:-$IRQ_CPU}
   for d in "$@"; do
     local irq; irq=$(awk -F: -v n="i40e-$d-TxRx-0" '$0 ~ n"$" {gsub(/ /, "", $1); print $1}' /proc/interrupts)
     [ -n "$irq" ] || continue
     cat /proc/irq/$irq/smp_affinity_list > "/run/ssf-irq-$d" 2>/dev/null
-    echo "$IRQ_CPU" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
+    echo "$cpu" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
   done
   # one CPU now carries every packet: a larger softirq budget, and real-time priority for that CPU's
   # ksoftirqd, so work deferred after a budget squeeze is not delayed by milliseconds
   [ -f /run/ssf-irq-sysctl ] || sysctl -n net.core.netdev_budget net.core.netdev_budget_usecs | paste -sd' ' > /run/ssf-irq-sysctl
   sysctl -qw net.core.netdev_budget=1000 net.core.netdev_budget_usecs=8000
-  local k; k=$(pgrep -x "ksoftirqd/$IRQ_CPU"); [ -n "$k" ] && chrt -f -p 50 "$k" 2>/dev/null || true
+  local k; k=$(pgrep -x "ksoftirqd/$cpu"); [ -n "$k" ] && chrt -f -p 50 "$k" 2>/dev/null || true
 }
 unpin_q0() {
   for d in "$@"; do
@@ -65,7 +70,9 @@ unpin_q0() {
   if [ -f /run/ssf-irq-sysctl ]; then
     read -r b u < /run/ssf-irq-sysctl
     sysctl -qw net.core.netdev_budget="$b" net.core.netdev_budget_usecs="$u"; rm -f /run/ssf-irq-sysctl
-    local k; k=$(pgrep -x "ksoftirqd/$IRQ_CPU"); [ -n "$k" ] && chrt -o -p 0 "$k" 2>/dev/null || true
+    local c k; for c in $IRQ_CPU $IRQ_CPU_A1; do
+      k=$(pgrep -x "ksoftirqd/$c"); [ -n "$k" ] && chrt -o -p 0 "$k" 2>/dev/null || true
+    done
   fi
 }
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
@@ -151,7 +158,7 @@ trap cleanup EXIT
 cat > "$RUN/config.json" <<J
 {"testbed":"two-server","mode":"$MODE","traffic":"$(basename "$PREFIX")","speed":$SPEED,"hold_us":$HOLD_US,"every":$EVERY,
  "probe_us":$PROBE_US,"ids_threads":$IDS_THREADS,"ids_tpacket":"$IDS_TPACKET","block_timeout_ms":$BLOCK_TIMEOUT_MS,
- "rules":"$RULES","irq_cpu":"${IRQ_CPU}","cpu_ids":"${CPU_IDS:-default}","tap_b0":$TAP_B0,"rss1":$RSS1,
+ "rules":"$RULES","irq_cpu":"${IRQ_CPU}","irq_cpu_a1":"${IRQ_CPU_A1}","cpu_ids":"${CPU_IDS:-default}","tap_b0":$TAP_B0,"rss1":$RSS1,
  "a0":"$A0","a1":"$A1","b0":"$B0","b1":"$B1"}
 J
 "$HERE/tune.sh" show $A0 $A1 > "$RUN/tune_server1.txt" 2>&1 || true
@@ -166,7 +173,7 @@ if [ "$MODE" != calib ]; then
 fi
 
 ip link set "$A1" promisc on
-if [ "$RSS1" = 1 ]; then ethtool -X "$A1" equal 1; pin_q0 "$A0" "$A1"; fi
+if [ "$RSS1" = 1 ]; then ethtool -X "$A1" equal 1; pin_q0 "$A0"; PIN_CPU=$IRQ_CPU_A1 pin_q0 "$A1"; fi
 ethtool -S "$A0" > "$RUN/ethtool_A0_before.txt" 2>&1 || true
 ethtool -S "$A1" > "$RUN/ethtool_A1_before.txt" 2>&1 || true
 cat /proc/net/softnet_stat > "$RUN/softnet_stat_before.txt"; cat /proc/interrupts > "$RUN/interrupts_before.txt"
