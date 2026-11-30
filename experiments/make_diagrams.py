@@ -128,9 +128,9 @@ def eval_pipeline():
             ha="left", va="center", fontsize=8.5, linespacing=1.3)
 
     arrow(ax, p["r"], d["l"], "stream", loff=(0.0, 0.2))
-    arrow(ax, d["r"], m["l"], "metadata only", loff=(0.0, 0.2))
+    arrow(ax, d["r"], m["l"], "metadata\nonly", loff=(0.0, 0.3), fs=8)
     arrow(ax, m["b"], wsel["t"])
-    arrow(ax, wsel["l"], (8.7, 5.37), "real benign\narrivals", lpos=0.5, loff=(0.05, -0.45))
+    arrow(ax, wsel["l"], (8.7, 5.37), "real\nbenign\narrivals", lpos=0.5, loff=(0.0, -0.55), fs=7.5)
     arrow(ax, (8.7, 3.7), r["l"])
     arrow(ax, r["b"], t["t"])
     arrow(ax, t["l"], o["r"])
