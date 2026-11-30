@@ -380,9 +380,10 @@ def main():
     rows = []
     for pat in a.runs:
         for d in sorted(glob.glob(pat)):
-            if not os.path.exists(os.path.join(d, "rep.pcap")):
-                continue
             sp = os.path.join(d, "summary.json")
+            # captures may be zstd-compressed after a run; --compare only needs summary.json
+            if not os.path.exists(os.path.join(d, "rep.pcap")) and not (a.compare and os.path.exists(sp)):
+                continue
             if a.compare and not a.calib and os.path.exists(sp):
                 rows.append(json.load(open(sp)))
             else:
