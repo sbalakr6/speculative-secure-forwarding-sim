@@ -113,6 +113,25 @@ sudo ./clock.sh stop                                   # at the end; re-enables 
 
 Results are in `runs/<time>-<mode>/` (`summary.json`, `episodes.csv`, `run.log`, server-2 logs in `dut/`). `runs/` is not committed; it holds the raw captures. Only summaries and tables go into the paper repository.
 
+## Multi-venue campaign (watermark gate)
+
+`run_campaign.sh` runs every venue in one unattended pass: baseline, SSF (1-frame signature), SSF with the 5-frame signature (`ssf-phase0-k5.rules`) and inline, three runs each, plus Nasdaq at 2x and baseline runs with the B0 tap. Traffic directories (`~/ssf-data/nasdaq60wm`, `nyse60wm`, `cme60wm`, `iex60wm`, `eurex60wm`) contain a watermark beacon every 100 us. Start it detached and follow `CAMPAIGN.log`:
+
+```
+cd ~/speculative-secure-forwarding-sim/testbed/twohost
+(set -m; nohup sudo ./run_campaign.sh > /tmp/campaign.out 2>&1 &)
+tail -f runs/campaign-*/CAMPAIGN.log
+```
+
+Settings the campaign exports, and why:
+
+- `RSS1=1`: one RX queue on B0 and A1, so frames keep wire order across flows. With several queues a beacon can overtake an attack frame and the watermark becomes unsafe.
+- `IDS_THREADS=1 IDS_TPACKET=v2`: one off-path Suricata worker; TPACKET v3's 1 ms block timeout added 0.5-0.66 ms of detection lag.
+- `IRQ_CPU=16` (B0 and A0 queue 0) and `IRQ_CPU_A1=18` (A1 queue 0 on its own core). Sharing one core for A0 transmit completions and A1 receive overflowed A1's ring on NYSE bursts. The softirq threads of both cores are reset at the end of each run, and `config.json` records `irq_cpu_a1`.
+- `HOLD_US=2000`: the live gate enforces a 2 ms hold as a reference; `analyze_twohost.py` evaluates the watermark and hold policies from `gate_events.json`.
+
+Each run's captures are compressed with zstd once its `summary.json` exists, which keeps a 60-run campaign within about 70 GB. `analyze_twohost.py --compare` builds `COMPARE.md` from `summary.json` alone, so it still works after compression. Copy `summary.json`, `config.json` and `traffic_meta.json` of each run into `results/twohost/summaries/`, then run `python3 experiments/collect_twohost.py` and `python3 experiments/make_campaign_fig.py`.
+
 ## Calibration (optional, recabling)
 
 Move one DAC so server-1 A0 (`eno1np0`) connects straight to server-1 A1 (`eno2np1`), then:
