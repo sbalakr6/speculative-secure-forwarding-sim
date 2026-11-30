@@ -1,0 +1,12 @@
+{
+  "source": "ny4-xnas-tvitch-a-20230822T133000.pcap.zst",
+  "offset_s": 0.0,
+  "duration_s": 60.0,
+  "benign_frames": 2348266,
+  "attack_frames": 250,
+  "episodes": 50,
+  "mean_pps": 39138,
+  "peak_1ms_pps": 345000,
+  "bytes": 319416927,
+  "seed": 1
+}

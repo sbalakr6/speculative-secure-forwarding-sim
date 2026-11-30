@@ -1,0 +1,15 @@
+{
+  "source": "20230822_IEXTP1_DEEP1.0.pcap.gz",
+  "start_ns": 1692711000000000000,
+  "offset_s": 0.0,
+  "duration_s": 60.0,
+  "benign_frames": 406546,
+  "attack_frames": 250,
+  "episodes": 50,
+  "beacons": 599997,
+  "beacon_us": 100.0,
+  "mean_pps": 6776,
+  "peak_1ms_pps": 119000,
+  "bytes": 84021231,
+  "seed": 1
+}

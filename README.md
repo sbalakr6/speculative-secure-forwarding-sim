@@ -2,7 +2,7 @@
 
 A discrete-event simulator for **Speculative Secure Forwarding**: forward market-data packets immediately, inspect a copy off the critical path, and contain and compensate when a flow is found to be malicious. It accompanies the paper draft *"Speculative Secure Forwarding: Bounded-Exposure Packet Inspection with Commit-Gated Egress for Low-Latency Market-Data Networks"* and checks its formal model numerically.
 
-> **Scope and honesty note.** Every result in this repository comes from a **synthetic simulation**. No live or recorded exchange or Databento traffic was used, and no hardware was measured. Traffic is a bursty Markov-modulated Poisson process, and attacks, detector accuracy, and containment times are modeled parameters (see `ssf_sim/config.py`). The AODPI baseline is a **simplified model** (trusted flows bypass inspection; spoofed attacks are classified as trusted with probability 0.5), not a reproduction of the published system. Treat these numbers as evidence that the model is internally consistent, not as testbed results. A separate replay of **real exchange packet timing** (CME, Nasdaq, NYSE, Eurex) from Databento sample PCAPs is described below; only the benign traffic in that replay is real.
+> **Scope and honesty note.** The repository has three kinds of results, kept apart. (1) A **synthetic simulation**: traffic is a bursty Markov-modulated Poisson process, and attacks, detector accuracy and containment times are modeled parameters (see `ssf_sim/config.py`); the AODPI baseline is a **simplified model**, not a reproduction of the published system. (2) A **trace-driven simulation** on real exchange packet timing (CME, Nasdaq, NYSE, Eurex, IEX) from Databento sample PCAPs; only the benign traffic is real. (3) **Measurements on a two-server 10GbE testbed** (`testbed/twohost/`, results in `results/twohost/`): real software, real NICs with hardware timestamps and real venue captures, but synthetic attack frames, a Linux software data path, and watermark-gate decisions computed from the gate's live, timestamped events.
 
 ## What is modeled
 
@@ -171,7 +171,7 @@ Every result in this repository was produced by the simulator on a single cloud 
 - Ubuntu 26.04.1 LTS, kernel 6.1.155; Python 3.14.8, NumPy 2.5.4, pandas 3.1.1, matplotlib 3.11.2, zstandard 0.25.0
 - Single-threaded runs; one 60 s Nasdaq replay (one seed, one throughput, five modes, no flood) takes about 12 s
 
-No NIC, FPGA, P4 switch, DPI engine or mini PC (for example a GMKtec) was used. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies. A GMKtec-based hardware testbed is planned (see Section 7.2 of the paper outline). Its 2.5GbE ports cannot replay the CME, NYSE or Eurex microbursts at line rate, so those venues need a 10GbE port.
+The simulations used no NIC, FPGA, P4 switch, DPI engine or mini PC; hardware measurements are in the two-server testbed section below. Inspection, enforcement and compensation times are modeled, so the host does not affect the reported latencies.
 
 ## Proof-of-concept functional test report
 
@@ -215,6 +215,19 @@ python -m experiments.make_full600
 ## Phase 0 testbed (single-host software prototype)
 
 `testbed/phase0/` runs SSF as real software on one Linux machine, for example a GMKtec NucBox K2. It uses network namespaces, tcpreplay at original exchange timing, Suricata 8 as the off-path inspector, tc drop rules for containment and a commit gate. The baseline is Suricata inline IPS. See [testbed/phase0/README.md](testbed/phase0/README.md). No Phase 0 results exist yet; the kit was only functionally checked in the Perplexity cloud sandbox.
+
+## Two-server testbed (real hardware)
+
+`testbed/twohost/` runs SSF on two Dell VxRail servers with Intel X710 10GbE ports: server-1 replays a venue capture and receives it back, server-2 is the device under test (baseline tc forward, SSF forward plus mirror to off-path Suricata 8, or inline Suricata). See [testbed/twohost/README.md](testbed/twohost/README.md).
+
+The campaign of 30 Nov 2026 (`results/twohost/CAMPAIGN_20261130.md`, per-run rows in `campaign_runs.csv`, per-run `summary.json`/`config.json`/`traffic_meta.json` under `results/twohost/summaries/`) replayed 60 s of Nasdaq, NYSE, CME, IEX and Eurex with 50 synthetic 5-frame attack episodes and a watermark beacon every 100 µs. Every run used one RX queue, one Suricata worker (TPACKET v2), and dedicated IRQ cores (`IRQ_CPU=16`, `IRQ_CPU_A1=18`). Medians, campaign 2:
+
+- Probe latency p50: baseline 6.68-6.81 µs, SSF 7.32-7.38 µs, inline Suricata 13.62-13.80 µs. Direct-cable calibration 0.345 µs.
+- Watermark gate, 1-frame signature: every tainted order blocked, no benign order blocked, benign wait p50 45-119 µs, p99 0.24-17 ms.
+- 5-frame signature: the watermark gate blocks 34-49% of tainted orders; a 2 ms hold blocks 94-100% but delays every order 2 ms.
+- Detection lag 46-58 µs (1-frame), 221-237 µs (5-frame); tc drop-rule install 2.1-3.0 ms; 0 leaks after enforcement.
+
+Raw captures and per-packet data are not committed (`runs/` is ignored); `run_campaign.sh` compresses each run's captures with zstd after its summary is written, and `analyze_twohost.py --compare` works from `summary.json` alone. Regenerate the tables and figure with `python3 experiments/collect_twohost.py` and `python3 experiments/make_campaign_fig.py`.
 
 ## Repository layout
 

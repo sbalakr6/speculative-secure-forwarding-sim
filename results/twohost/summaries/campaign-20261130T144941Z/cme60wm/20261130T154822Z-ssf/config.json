@@ -1,0 +1,4 @@
+{"testbed":"two-server","mode":"ssf","traffic":"cme60wm","speed":1,"hold_us":2000,"every":1000,
+ "probe_us":1000,"ids_threads":1,"ids_tpacket":"v2","block_timeout_ms":1,
+ "rules":"ssf-phase0-k5.rules","irq_cpu":"16","irq_cpu_a1":"18","cpu_ids":"2","tap_b0":0,"rss1":1,
+ "a0":"eno1np0","a1":"eno2np1","b0":"eno1np0","b1":"eno2np1"}

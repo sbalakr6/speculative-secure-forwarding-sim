@@ -48,7 +48,7 @@
             country={USA}}
 
 \begin{abstract}
-Inline deep packet inspection protects low-latency trading networks but delays every packet, while out-of-band detection adds no delay but acts only after malicious traffic is delivered. Speculative Secure Forwarding (SSF) forwards admitted flows immediately, inspects mirrored copies off the forwarding path, and contains flows later found malicious by revocation, session reset, order cancellation and state resynchronization. An egress commit gate holds orders derived from unverified market data, so speculative work does not leave the trading system before inspection commits. A per-flow exposure bound is derived from network-calculus delay bounds and kept valid under bursts and inspection floods by a backlog guard, and risk-gated admission is formulated as a knapsack problem with a greedy 1/2-approximation. A trace-driven simulation replays real packet timing from five trading venues (81.6 million packets) with injected attacks and modeled inspection. Across 82,609 detected-attack episodes the exposure and verification-lag bounds always held, and with inspection sized to each feed's 100\us peak rate SSF stayed at the 0.3\us forwarding floor where inline inspection added 3 to 16\us. A per-packet commit gate, however, stopped only 21 to 28\% of orders tainted by multi-packet attacks. On a two-server 10GbE testbed replaying Nasdaq traffic with synthetic attack frames, a software SSF data path added 0.7\us at the median over plain forwarding, compared with 8.3\us for inline Suricata. A 2\ms gate hold blocked all 750 tainted orders but delays every order by 2\ms. Floods beyond inspection capacity reduce SSF to inline latency.
+Inline deep packet inspection protects low-latency trading networks but delays every packet, while out-of-band detection adds no delay but acts only after malicious traffic is delivered. Speculative Secure Forwarding (SSF) forwards admitted flows immediately, inspects mirrored copies off the forwarding path, and contains flows later found malicious. An egress commit gate holds orders derived from market data until inspection has committed the data they read. A per-flow exposure bound is derived from network-calculus delay bounds and kept valid under floods by a backlog guard, and risk-gated admission is solved greedily with a 1/2-approximation. A trace-driven simulation on real packet timing from five trading venues (81.6 million packets) found no bound violation across 82,609 attack episodes, and SSF stayed at the 0.3\us forwarding floor once inspection matched each feed's 100\us peak rate. On a two-server 10GbE testbed replaying the same five venues with synthetic attack frames, a software SSF data path added 0.55 to 0.65\us at the median over plain forwarding, against about 7\us for inline Suricata. A watermark gate driven by in-band inspection beacons blocked every order tainted by single-frame attacks, blocked no benign order, and released benign orders after 45 to 119\us at the median instead of a fixed 2\ms hold. Two costs remain. Orders built on the early frames of multi-frame attacks escape a per-packet watermark (34 to 49\% blocked on hardware, 21 to 28\% in simulation), and the in-order inspection the watermark needs raised the gate's p99 wait to 3 to 17\ms on bursty feeds.
 \end{abstract}
 
 \begin{keyword}
@@ -73,14 +73,14 @@ The paper makes the following contributions.
 \item \textbf{Bounded exposure.} A closed-form upper bound on the per-flow exposure window is derived from network-calculus delay bounds, and a backlog guard keeps a configured exposure budget valid under any arrival pattern, including inspection-flooding attacks (Theorems~\ref{thm:bound} and~\ref{thm:guard}).
 \item \textbf{Commit-gated egress.} A watermark rule guarantees that no order leaves on the basis of market data that has not passed per-packet verification (Theorem~\ref{thm:gate}), and Proposition~\ref{prop:free} characterizes when the gate adds no latency.
 \item \textbf{Risk-gated admission.} The choice of which flows to forward speculatively is formulated as a 0/1 knapsack problem under an inspection-capacity budget and solved with a greedy algorithm that has a 1/2 approximation guarantee (Section~\ref{sec:admission}).
-\item \textbf{Two-part evaluation.} A trace-driven simulation replays real packet timing from CME Globex, Nasdaq, NYSE, Eurex and IEX captures with injected attacks (Section~\ref{sec:sim}), and a two-server bare-metal 10GbE testbed measures a software SSF data path, off-path Suricata and a commit gate with hardware timestamps (Section~\ref{sec:hw}). The evaluation reports where SSF falls short as well as where it helps.
+\item \textbf{Two-part evaluation.} A trace-driven simulation replays real packet timing from CME Globex, Nasdaq, NYSE, Eurex and IEX captures with injected attacks (Section~\ref{sec:sim}), and a two-server bare-metal 10GbE testbed replays the same five venues and measures a software SSF data path, off-path Suricata and a watermark commit gate with hardware timestamps (Section~\ref{sec:hw}); Section~\ref{sec:eval-compare} compares the two. The evaluation reports where SSF falls short as well as where it helps.
 \end{enumerate}
 
 SSF is complementary to AODPI. AODPI decides \emph{whether} to inspect; SSF decides \emph{when} inspection must complete relative to forwarding. SSF inspects every packet, but off the critical path for admitted flows, and AODPI's trust classes can serve as the prior of SSF's risk model.
 
-The two evaluations answer different questions and are kept separate throughout. The simulation uses real benign packet timing but models the attacks, the detector, inspection service time and containment delays; it tests the bounds at scale. The testbed runs real software on real network cards but uses one capture, synthetic attack frames and a simplified, time-based gate; it measures what the mechanisms cost in practice.
+The two evaluations answer different questions and are kept separate throughout. The simulation uses real benign packet timing but models the attacks, the detector, inspection service time and containment delays; it tests the bounds at scale. The testbed runs real software on real network cards with real captures from the same venues, but uses synthetic attack frames, a software data path and gate decisions evaluated on live event times; it measures what the mechanisms cost in practice.
 
-The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:model} states the system and threat model, Section~\ref{sec:arch} the architecture, and Section~\ref{sec:formal} the formal model. Section~\ref{sec:admission} covers admission. Section~\ref{sec:impl} describes the implementations and test environments, and Sections~\ref{sec:sim} and~\ref{sec:hw} report the simulation and testbed results. Sections~\ref{sec:discussion}--\ref{sec:conclusion} discuss the results, list limitations and conclude.
+The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:model} states the system and threat model, Section~\ref{sec:arch} the architecture, and Section~\ref{sec:formal} the formal model. Section~\ref{sec:admission} covers admission. Section~\ref{sec:impl} describes the implementations and test environments, and Section~\ref{sec:eval} reports the simulation and testbed results and compares them. Sections~\ref{sec:discussion}--\ref{sec:conclusion} discuss the results, list limitations and conclude.
 
 %% ---------------------------------------------------------------------
 \section{Background and related work}
@@ -327,7 +327,7 @@ The target deployment places the fast path on an FPGA network card or a P4 switc
 
 The simulator is a single-threaded discrete-event program in Python (NumPy, pandas). It ran on one general-purpose cloud virtual machine (KVM, 2 vCPU Intel Xeon at 2.90\,GHz, 8\,GB RAM, Ubuntu Linux) with fixed random seeds. Because time in the simulator is simulated, virtual-machine noise does not affect the reported latencies, only the run time. A 60\,s Nasdaq replay with one seed, one inspection throughput and all five modes takes 12.4\,s of wall-clock time. The full 600\,s replays took 269\,s to 1,515\,s per capture.
 
-Figure~\ref{fig:pipeline} shows the evaluation pipeline. Packet captures are streamed through a decoder (pcap and pcapng, Ethernet, 802.1Q, IPv4, UDP, and each feed's sequence field) and reduced to per-packet metadata: nanosecond capture timestamp, frame length and multicast group and port. Real benign arrivals drive the simulator, which adds modeled attacks, inspection service and the SSF mechanisms, and compares five modes. Per-run outputs are checked against Theorems~\ref{thm:bound} and~\ref{thm:guard} automatically. Thirty-four unit tests cover the decoders, the bounds, the gate and the admission solver, and two identical runs over 300,000 packets give bit-identical output.
+Figure~\ref{fig:pipeline} shows the evaluation pipeline. Packet captures are streamed through a decoder (pcap and pcapng, Ethernet, 802.1Q, IPv4, UDP, and each feed's sequence field) and reduced to per-packet metadata: nanosecond capture timestamp, frame length and multicast group and port. Real benign arrivals drive the simulator, which adds modeled attacks, inspection service and the SSF mechanisms, and compares five modes. Per-run outputs are checked against Theorems~\ref{thm:bound} and~\ref{thm:guard} automatically. Thirty-seven unit tests cover the decoders, the bounds, the gate, the admission solver and the testbed analysis, and two identical runs over 300,000 packets give bit-identical output.
 
 \begin{figure}[t]
 \centering
@@ -339,21 +339,30 @@ Figure~\ref{fig:pipeline} shows the evaluation pipeline. Packet captures are str
 \subsection{Two-server bare-metal testbed}
 \label{sec:impl-hw}
 
-The testbed uses two Dell VxRail (PowerEdge 14G) servers, each with two Intel Xeon Silver 4210 processors (hyper-threading disabled) and Intel X710 10GbE ports, running Linux kernel 7.3 with low-latency host tuning: CPU idle states deeper than C1 disabled, the performance frequency governor, irqbalance stopped, and interrupt moderation disabled on the test ports. Server-1 replays traffic and receives it back; server-2 is the device under test (DUT).
+The testbed uses two Dell VxRail (PowerEdge 14G) servers, each with two Intel Xeon Silver 4210 processors (hyper-threading disabled) and Intel X710 10GbE ports, running Linux kernel 7.3 with low-latency host tuning: CPU idle states deeper than C1 disabled, the performance frequency governor, irqbalance stopped, and interrupt moderation disabled on the test ports. Server-1 replays traffic from port A0 and receives it back on port A1; server-2 is the device under test (DUT), receiving on B0 and forwarding on B1.
 
-\paragraph{Traffic} Server-1 replays the busiest 60\,s of the Nasdaq TotalView-ITCH capture (2,348,516 frames) with tcpreplay, at original timing (1x) and at twice the original rate (2x). Fifty synthetic attack episodes of five marker frames each (250 frames) are inserted into the real capture. A marker frame carries a payload that a custom Suricata rule matches; it is a stand-in for an attack, not a real exploit.
+\paragraph{Traffic} Server-1 replays a 60\,s window of each of the five venues with tcpreplay at original timing: Nasdaq TotalView-ITCH (2,348,266 frames), NYSE Pillar (2,948,823), CME Globex MDP~3.0 (3,992,145), IEX DEEP (406,546) and Eurex EOBI (1,798,037). The Nasdaq, NYSE and CME windows are those of the simulation's main tables; the Eurex window is the first 60\,s of its file and the IEX window starts at 13:30 UTC. Peak rates over 1\ms range from 119,000 (IEX) to 1,128,000 frames/s (Eurex). Nasdaq is also replayed at twice the original rate (2x). Fifty synthetic attack episodes of five marker frames each (250 frames) are inserted into every window, each episode from its own source address. A marker frame carries a payload that a custom Suricata rule matches; it is a stand-in for an attack, not a real exploit. Two rule sets are used: in the \emph{1-frame} set every marker frame alerts, and in the \emph{5-frame} set (``k5'') only the fifth frame of an episode alerts, using a per-flow counter, which models an attack that is detectable only after $k_f=5$ packets. A \emph{beacon} frame carrying a sequence number is also inserted every 100\us (about 600,000 per run); beacons are the inspection watermark described below.
 
-\paragraph{DUT modes} Server-2 runs one of three data paths: \emph{baseline}, which forwards with a Linux tc redirect; \emph{SSF}, which forwards with tc and mirrors every frame to off-path Suricata 8.0.6 \citep{OISF2026Suricata}; and \emph{inline}, which runs Suricata in AF\_PACKET IPS mode with the same number of worker threads as the off-path instance. In SSF mode a controller turns each Suricata alert into an invalidation message, sent over UDP to the commit gate on server-1, and then installs a tc flower drop rule for the flow on server-2. The invalidation is sent first because the rule installation is the slower step.
+\paragraph{DUT modes} Server-2 runs one of three data paths: \emph{baseline}, which forwards with a Linux tc redirect; \emph{SSF}, which forwards with tc and mirrors every frame to off-path Suricata 8.0.6 \citep{OISF2026Suricata}; and \emph{inline}, which runs Suricata in AF\_PACKET IPS mode between B0 and B1. In SSF mode a controller turns each attack alert into an invalidation message, sent over UDP to the commit gate on server-1, and then installs a tc flower drop rule for the flow on server-2. The invalidation is sent first because rule installation is the slower step.
 
-\paragraph{Commit gate} The gate on server-1 treats every 1000th received frame as a mock order (about 2,347 benign orders per run) and every received attack frame as a tainted order (250 per run). This testbed gate is \emph{time-based}: it holds every order for a fixed time and then releases it unless an invalidation covering its input has arrived. It is the ``settle delay sized to the detector's horizon'' variant discussed in Section~\ref{sec:discussion}, not the watermark gate of Section~\ref{sec:gate}, and every order waits the full hold. Holds of 0.5, 1 and 2\ms were tested, and a gate-off mode records what would have been released without a hold.
+\paragraph{Ordering configuration} The watermark gate needs inspection to see frames in wire order: a beacon alert must mean that every frame before the beacon has been inspected. Early runs with receive-side scaling spread flows over several queues and Suricata workers, and beacons on one queue overtook attack frames on another, so a watermark could pass a frame whose alert was still pending. All results reported here therefore use one receive queue on B0 and on A1, one off-path Suricata worker reading the mirror with TPACKET v2, and the queue-0 interrupts pinned to dedicated cores (CPU 16 on server-2 and for A0, CPU 18 for A1) with their softirq threads at real-time priority. TPACKET v2 was chosen because the v3 block interface delivers frames to Suricata only when a block fills or its 1\ms timeout expires, which set an earlier detection lag of 0.50 to 0.66\ms; with v2 the lag fell to under 0.1\ms (Section~\ref{sec:eval-hw}). Inline Suricata runs one worker per direction on its own cores.
 
-\paragraph{Measurement} One-way latency is measured with X710 hardware timestamps on PTP-format probe frames sent every 1\ms from port A0 of server-1 through the DUT to port A1 of server-1 \citep{IEEE2019PTP}. Both ports are on the same host and synchronized by phc2sys; the worst servo offset at the 99th percentile was below 140\,ns in 28 of 30 runs (186 and 496\,ns in the other two). Frame latency is also measured with kernel software timestamps. Each attack episode uses its own source address. Detection lag is the time from transmission of an episode's first marker frame to the controller reading the alert, enforcement time is the time from that read to completion of the drop-rule installation, and a leak is an attack frame sent after enforcement that still reached server-1. Each configuration was run three times, 30 runs in total.
+\paragraph{Commit gate} The gate on server-1 reads frames arriving on A1. It treats every 1000th received benign frame as a mock order (about 400 benign orders per run for IEX and 1,800 to 4,000 for the other venues) and every received attack frame as a tainted order (250 per run). An order's dependency is the first beacon after its read point. The controller forwards each beacon alert to the gate as a watermark, after any invalidations raised before it. The \emph{watermark gate} releases an order once a watermark at or beyond its dependency has arrived and blocks it if an invalidation for its source arrived first; this is the rule (\ref{eq:gate}) with beacons as the commit watermark. The gate records, with nanosecond timestamps, every order's creation, every watermark and every invalidation. The live gate enforced a fixed 2\ms hold as a reference, and the watermark and 2\ms hold policies were evaluated on the same recorded event times. The watermark results are thus computed from live events of the run, not from a model, but the release decisions were not enforced on the wire.
+
+\paragraph{Measurement} One-way latency is measured with X710 hardware timestamps on PTP-format probe frames sent every 1\ms from A0 through the DUT to A1 \citep{IEEE2019PTP}. Both ports are on server-1 and synchronized by phc2sys; the 99th-percentile clock error bound was 28 to 31\,ns in every run and at most 58\,ns. Frame latency is also measured with kernel software timestamps. Detection lag is the time from transmission of an episode's first marker frame to the controller reading the alert, enforcement time is the time from that read to completion of the drop-rule installation, and a leak is an attack frame sent after enforcement that still reached server-1. Each configuration was run three times, except the 5-frame runs outside Nasdaq, which were run once. The full campaign (60 runs) was run twice; Section~\ref{sec:eval-hw} reports the second, which fixed a receive-ring overflow on server-1.
+
+\paragraph{Calibration} To isolate the DUT's share of the probe latency, A0 was cabled directly to A1 and probes were sent with nothing in between. Over three runs (about 68,800 probes each, none lost) the direct path measured 0.345 to 0.346\us at the median, 0.350 to 0.354\us at p99 and 0.49\us at most. As an in-situ check, a hardware-timestamping tap on B0 measured the A0-to-B0 link during baseline runs at 0.343 to 0.346\us at the median and 0.36\us at p99. Two cable-and-port traversals therefore cost about 0.7\us, and the rest of the baseline latency is server-2's forwarding.
 
 %% ---------------------------------------------------------------------
-\section{Simulation evaluation}
+\section{Evaluation}
+\label{sec:eval}
+
+The simulation and the testbed answer different questions, so their results are reported in turn and then compared (Section~\ref{sec:eval-compare}).
+
+\subsection{Simulation}
 \label{sec:sim}
 
-\subsection{Dataset}
+\subsubsection{Dataset}
 
 Six raw packet captures from five venues were taken from Databento's public sample files \citep{Databento2026PCAP}. They cover five feed designs: CME Globex MDP 3.0 (two captures, about 70 channels), Nasdaq TotalView-ITCH 5.0 over MoldUDP64 (one multicast group, small packets), NYSE Pillar XDP (37 channels), Eurex EOBI (156 incremental and snapshot channels, the largest packets), and IEX DEEP over IEX-TP (one group, price-level depth). Table~\ref{tab:data} summarizes them. Each source file spans 600\,s and together they hold 81.6 million packets. The main tables use the busiest 60\,s of five captures and the whole of the CME Sunday file; Section~\ref{sec:sim-600} repeats the five over their full 600\,s.
 
@@ -381,13 +390,13 @@ IEX DEEP (60\,s) & 466,952 & 1 & 7.2 & 2.64\,/\,1.02 & 0.15 \\
 
 Mean frame size ranges from 107\,B (Nasdaq) to 987\,B (Eurex), so venues with similar packet rates differ by about ten times in peak bandwidth. Peak-to-mean ratios at the 1\ms scale range from 7 (NYSE) to 160 (CME Sunday). Sizing inspection for the mean rate is therefore not enough.
 
-\subsection{Modeling boundary and setup}
+\subsubsection{Modeling boundary and setup}
 
 Benign packet timing, sizes and channels are real. Everything else is modeled: attack injection; the detector (detection probability 0.97, false-positive rate $2\times10^{-6}$ per packet); enforcement time $T_{enf}\sim U[2,5]$\us; compensation time $T_{cmp}\sim U[50,500]$\us; order generation (2\% of consumed packets, with strategy compute time $C\sim U[1,6]$\us); a simplified AODPI baseline; and floods. Inspection service time is byte-based, frame bytes $\times 8$ divided by a DPI throughput swept over 0.5, 1, 2, 5 and 10\Gbps (Nasdaq adds 0.1 and 0.25\Gbps, IEX 0.05 to 0.25\Gbps, and Eurex 20\Gbps, to locate each switch-over point), plus a fixed pipeline latency $T=1.5$\us. The throughput is a model parameter, not a measured engine. The backlog guard trips at $\Theta=20$\us of queued work.
 
 Injected attacks fall into five classes: malformed messages aimed at decoder parsing, spoofed or injected price messages, sequence manipulation (gaps, replays, reordering), low-and-slow attacks needing many packets (large $k_f$), and inspection floods (a 1\,s flood at 1.5 times DPI capacity). The CME Sunday file used three seeds and 299 attacks per run; the 60\,s windows used two seeds and 119 attacks per run. Seeds vary only the modeled components. Five modes are compared: inline DPI, simplified AODPI, out-of-band IDS with automated blocking (no gate, no guard), SSF without the gate, and full SSF.
 
-\subsection{Bounds}
+\subsubsection{Bounds}
 
 Across the 11,338 detected-attack episodes in the main runs that delivered at least one malicious packet, no episode exceeded the Theorem~\ref{thm:bound} bound (Table~\ref{tab:sim}). The maximum ratio $W_f/\Wmax$ was 0.997 to 0.999 per capture and the mean 0.32 to 0.53. The bound is tight at most throughputs. It is looser at a few intermediate throughputs, where the burst term $\sigma/R$ reflects the worst burst of the whole window while most attacks arrive outside it.
 
@@ -414,7 +423,7 @@ IEX & 1,834 (0) & 0.998 & 1 & 7.62 & 15,204\,/\,17,877\,/\,11,416 & 25\% \\
 \end{tabular}}
 \end{table}
 
-\subsection{Market-data latency}
+\subsubsection{Market-data latency}
 
 Figure~\ref{fig:simlat} and Table~\ref{tab:simlat} show market-data p99 added latency against DPI throughput. Out-of-band IDS stays at the 0.3\us forwarding floor in every cell and the simplified AODPI at 0.5\us, because trusted flows bypass inspection; its cost is coverage, not latency. Once inspection throughput reaches the switch-over point, SSF matches the out-of-band floor while inline DPI adds 2.9 to 16\us. Below that point the guard sends traffic inline and SSF matches inline DPI exactly. This is the designed degradation, but the inline model has no load shedding, so latency there reaches milliseconds or seconds.
 
@@ -453,93 +462,138 @@ The switch-over point tracks each feed's peak rate over about 100\us, not its 1\
 
 As a check on the byte-based service model, which favours small-packet feeds, the CME cash open, Nasdaq and IEX runs were repeated with an added fixed cost of 0.5\us per packet. Nasdaq was unchanged. The IEX floor stayed at 1\Gbps while its inline p99 at 1\Gbps rose from 7.6 to 22.8\us. On the CME cash open at 2\Gbps both inline and SSF p99 rose from 97 to 305\us, and at 5\Gbps or more SSF stayed at 0.3\us. Both theorems held in every sensitivity run.
 
-\subsection{Exposure compared with the baselines}
+\subsubsection{Exposure compared with the baselines}
 
 Over a full run, SSF delivered fewer detected-attack packets than out-of-band IDS on every capture (Table~\ref{tab:sim}): 12.9\% fewer on the CME cash open, 11.5\% on Nasdaq, 10.0\% on Eurex, 8.6\% on NYSE and 15.0\% on IEX, but only 0.3\% on the CME Sunday open, where inspection utilization is 3\% or less and the IDS never falls behind. The difference is largest during floods. At 0.5\Gbps, the mean per run was 860 against 1,508 packets on the CME cash open, 948 against 1,390 on NYSE and 933 against 1,378 on Eurex. Inline DPI delivers the fewest packets; the gap between inline and SSF is the cost of the speculation window, and it is what Theorem~\ref{thm:bound} bounds. The simplified AODPI baseline shows lower counts because attacks it classifies as trusted bypass inspection and are rarely detected, so they do not appear among detected attacks.
 
-\subsection{Commit gate}
+\subsubsection{Commit gate}
 \label{sec:sim-gate}
 
 No order was released before the data it read had been verified, so Theorem~\ref{thm:gate} held as stated in all 278 configurations, and the gate never released more tainted orders than the no-gate ablation. It did not, however, stop most tainted orders. Of the orders created inside the taint windows of detected attacks, the gate stopped 22 to 28\% in the main runs (Table~\ref{tab:sim}) and 21 to 24\% over the full files. The result is consistent across five venues and five feed formats, which points to the mechanism described after Theorem~\ref{thm:gate}: most taint comes from attack packets delivered before the $k_f$-th packet triggered detection, and each of those passed per-packet inspection, so the watermark advanced past them. The gate guarantees that orders never outrun per-packet verification, but they can outrun flow-level detection.
 
-\subsection{Floods}
+\subsubsection{Floods}
 
 A 1\,s flood at 1.5 times DPI capacity sent SSF inline for at least 99.989\% of inspected flood-window packets in each of 139 flood runs (exactly 100\% in four). The first packets of a flood are still speculated, because the guard trips only once queued work exceeds $\Theta$, and Theorem~\ref{thm:guard} bounds their lag. Benign market data then queues behind the flood exactly as under inline DPI, and SSF p99 latency during the flood was 0.47 to 2.18\,s across captures. The guard protects exposure, not latency.
 
-\subsection{Full 600 s replays}
+\subsubsection{Full 600 s replays}
 \label{sec:sim-600}
 
 The five 60\,s windows were re-run over their whole 600\,s files with the same settings (two seeds, 1,199 attacks per run). There were 71,271 detected-attack episodes, again with no Theorem~\ref{thm:bound} violation (maximum ratio 0.999), and Theorem~\ref{thm:guard} held in every configuration. Including the main runs, 82,609 episodes produced no violation. The 60\,s windows lie inside the 600\,s files, so the two sets share benign traffic but not injected attacks.
 
 The p99.9 switch-over point was identical to the 60\,s result on all five captures. Only Nasdaq's p99 point moved, from 1 to 0.5\Gbps: over 600\,s the busy opening minute is a small share of the packets, so its queueing moves from p99 into p99.9 (48.5\us at 0.5\Gbps, the same as inline). Sizing should use the busiest window or a tail percentile, not a 10-minute p99. The exposure advantage over out-of-band IDS fell to 1 to 15\% (NYSE dropped from 9\% to 1\%; IEX stayed at 15\%), so it depends on load. Gate and flood results were unchanged within the ranges above.
 
-%% ---------------------------------------------------------------------
-\section{Hardware testbed evaluation}
+\subsection{Hardware testbed}
 \label{sec:hw}
+\label{sec:eval-hw}
 
-These results are measurements on the testbed of Section~\ref{sec:impl-hw}. They are not simulated, but they are limited to one capture, synthetic attack frames, a software data path and a time-based gate.
+These results are measurements on the testbed of Section~\ref{sec:impl-hw}, from the second full campaign (60 runs, all completed). They are not simulated, but they use synthetic attack frames, a software data path, and watermark-gate decisions evaluated on live event times. Values are medians over runs.
 
-\subsection{Forwarding latency}
+\subsubsection{Forwarding latency}
 
-Table~\ref{tab:hwlat} and Figure~\ref{fig:hw}(a) give one-way probe latency from hardware timestamps. The SSF data path, which forwards and mirrors every frame, added about 0.7\us at the median over plain forwarding at both replay rates. Inline Suricata added about 8.3\us at the median and 12 to 13\us at p99, and its maximum reached 0.75\ms at 1x and 1.2\ms at 2x. SSF's p99 varied more between runs at 1x (8.10 to 12.46\us) than at 2x; the cause of that run-to-run variation has not been isolated. Kernel software timestamps on replayed frames tell the same story at a higher absolute level: p50, p99 and p99.9 of 16.2, 24.5 and 30.7\us for baseline, 17.8, 27.1 and 33.7\us for SSF, and 25.2, 46.8 and 59.1\us for inline at 1x.
+Table~\ref{tab:hwlat} and Figure~\ref{fig:hwcampaign}(a) give one-way probe latency from hardware timestamps. On all five venues the SSF data path, which forwards and mirrors every frame, added 0.55 to 0.65\us at the median over plain forwarding, and inline Suricata added 6.9 to 7.0\us. At p99 SSF added 2.4 to 17.7\us and inline 8.5 to 40.5\us, with the gap widest on the burstiest feeds (CME and NYSE). Subtracting the 0.7\us of the two cable traversals measured in calibration, server-2's own forwarding took about 6.0 to 6.1\us at the median, SSF's about 6.6\us and inline Suricata's 12.9 to 13.1\us. The first campaign reproduced every median in Table~\ref{tab:hwlat} within 0.1\us. With a hardware tap inserted on B0 the baseline probe latency rose to 9.95\us at the median, so the tap was used only for the link measurement. No benign frame was lost in any run of this campaign, and server-1's A1 port reported no receive overruns.
 
 \begin{table}[t]
 \centering
-\caption{Testbed: one-way probe latency (X710 hardware timestamps) through the DUT, three runs per row. p50, p99.9 and maximum are means of the three runs; p99 shows the range across runs.}
+\caption{Testbed: one-way probe latency (X710 hardware timestamps) through the DUT, p50\,/\,p99 in \textmu s, median over three runs. The probe path includes two cable traversals (0.7\us, from calibration).}
 \label{tab:hwlat}
 \small
-\begin{tabular}{@{}llrrrr@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Rate & Mode & p50 (\textmu s) & p99 (\textmu s) & p99.9 (\textmu s) & Max (\textmu s) \\
+Venue (60\,s replay) & Baseline & SSF & Inline Suricata \\
 \midrule
-\multirow{4}{*}{1x} & Baseline forward & 6.81 & 7.40--7.49 & 8.02 & 31.1 \\
- & SSF, gate off & 7.48 & 8.12--11.58 & 14.07 & 37.6 \\
- & SSF, 2\ms hold & 7.50 & 8.10--12.46 & 15.16 & 35.8 \\
- & Inline Suricata & 15.11 & 19.76--21.02 & 26.69 & 749 \\
+Nasdaq ITCH, 1x & 6.77\,/\,14.3 & 7.32\,/\,24.1 & 13.80\,/\,39.5 \\
+Nasdaq ITCH, 2x & 6.84\,/\,15.4 & 7.38\,/\,75.1 & -- \\
+NYSE Pillar & 6.78\,/\,14.7 & 7.34\,/\,26.7 & 13.78\,/\,42.7 \\
+CME MDP 3.0 & 6.81\,/\,15.1 & 7.38\,/\,32.8 & 13.79\,/\,55.6 \\
+IEX DEEP & 6.68\,/\,10.8 & 7.33\,/\,13.2 & 13.72\,/\,19.3 \\
+Eurex EOBI & 6.70\,/\,14.0 & 7.33\,/\,25.2 & 13.62\,/\,39.8 \\
 \midrule
-\multirow{4}{*}{2x} & Baseline forward & 6.91 & 7.62--7.79 & 8.57 & -- \\
- & SSF, gate off & 7.53 & 8.27--8.34 & 14.44 & -- \\
- & SSF, 2\ms hold & 7.53 & 8.37--8.46 & 14.34 & -- \\
- & Inline Suricata & 14.98 & 18.96--25.40 & 31.27 & 1,185 \\
+Direct cable (calibration) & \multicolumn{3}{l}{0.345\,/\,0.352} \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-The probe path includes both links and server-2's kernel. A direct-cable calibration that would isolate the DUT's own share has not been run, so the absolute values include the cable and NIC path; the differences between modes, which share that path, are the meaningful quantity. No benign frame was lost in any run. tcpreplay reported about 1,300 (1x) and 3,400 (2x) ENOBUFS send retries per run, with no failed packets; the cause was not identified, and a larger transmit ring did not remove them.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\textwidth]{figures/testbed_results.png}
-\caption{Testbed results. (a) One-way probe latency through the DUT by mode and replay rate; bars are means of three runs and whiskers show the range. (b) Share of the 750 tainted orders (three runs of 250) blocked by the time-based commit gate as a function of hold time at 1x.}
-\label{fig:hw}
+\includegraphics[width=\textwidth]{figures/testbed_campaign.png}
+\caption{Testbed campaign, five venues. (a) One-way probe latency by venue and mode (bars p50, ticks p99, log scale). (b) Watermark-gate wait of benign orders, p50 and p99, against the 2\ms reference hold. (c) Share of tainted orders blocked by the watermark gate and by the 2\ms hold, for the 1-frame and 5-frame signatures.}
+\label{fig:hwcampaign}
 \end{figure}
 
-\subsection{Detection, enforcement and the gate}
+The Nasdaq 2x SSF runs are the one unexplained result. Their median matched 1x, but p99 was 75.1\us in this campaign against 37.9\us in the first, with the same configuration; the baseline at 2x was unchanged (15.4 against 15.3\us). The likeliest cause is that the single receive queue that carries both forwarding and mirroring is close to saturation at 2x, so small differences in burst alignment move the tail, but this has not been isolated, and the 2x p99 should be read as unstable.
 
-Detection lag, from an episode's first marker frame to the alert at the controller, was 0.50 to 0.66\ms at the median and about 1.1\ms at the worst run's p99. Installing the tc drop rule took about 1.6\ms at the median, which is why the controller notifies the gate before installing the rule. After enforcement no attack frame leaked in any run.
+\subsubsection{Detection and enforcement}
 
-Table~\ref{tab:hold} and Figure~\ref{fig:hw}(b) show the hold sweep. A 0.5\ms hold blocked 52.5\% of tainted orders, 1\ms blocked 91.2\%, and 2\ms blocked all 750 at both 1x and 2x. With the gate off, 21 (1x) and 11 (2x) tainted orders were blocked anyway, because they came from late frames of an episode that arrived after its invalidation. Full blocking requires the hold to exceed detection lag plus invalidation delivery, which is the measured counterpart of $V$ in Proposition~\ref{prop:free}. No benign order was blocked in any run. Inline Suricata dropped all 250 attack frames in every run.
+With the 1-frame signature, detection lag was 46 to 58\us at the median on the five venues and 61\us at Nasdaq 2x. This is ten times lower than the 0.50 to 0.66\ms measured in an earlier configuration with TPACKET v3, whose 1\ms block timeout dominated the lag. With the 5-frame signature the lag was 221 to 237\us, because the fifth frame of an episode arrives later. Installing the tc drop rule took 2.1 to 3.0\ms at the median, so the invalidation message, which reaches the gate first, carries the safety property, and the drop rule only stops later frames. After enforcement no attack frame leaked in any run. The beacon watermark reached the gate 22 to 26\us after the beacon's capture time at the median (39\us at Nasdaq 2x).
+
+\subsubsection{Watermark gate}
+
+Table~\ref{tab:gate} and Figure~\ref{fig:hwcampaign}(b--c) show the gate. With the 1-frame signature the watermark gate blocked every tainted order on every venue and blocked no benign order. Benign orders waited 45 to 119\us at the median, against a fixed 2\ms for the hold. This is the behaviour Proposition~\ref{prop:free} predicts: the wait tracks the verification latency $V$ of the data an order read, not a worst-case horizon. The tail is the cost. Benign p99 wait was 0.24\ms on IEX, 2.9\ms on Nasdaq, and 13 to 17\ms on NYSE, CME and Eurex. The tail grows with the feed's burstiness and comes from inspection backlog during bursts. Mock orders are taken every 1000th frame, so they concentrate in bursts, whereas beacons are spaced uniformly in time: the beacon-to-gate lag, sampled every 100th beacon, had a p99 of only 43 to 70\us. A single receive queue and a single inspection worker serialize forwarding, mirroring and inspection, so during a burst the watermark waits until the inspector has drained its backlog. Which stage holds the backlog, the kernel mirror path or Suricata, has not been isolated.
 
 \begin{table}[t]
 \centering
-\caption{Testbed: tainted orders blocked by the time-based gate (of 750 over three runs) and the order delay it imposes.}
-\label{tab:hold}
+\caption{Testbed: commit gate, summed over runs (three runs for 1-frame, one run for 5-frame except Nasdaq). Wait is creation to release for benign orders under the watermark gate. No benign order was blocked by either policy.}
+\label{tab:gate}
 \small
-\begin{tabular}{@{}lrrr@{}}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Gate hold & Blocked, 1x & Blocked, 2x & Delay added to every order \\
+ & \multicolumn{2}{c}{1-frame signature} & Benign wait & \multicolumn{2}{c}{5-frame signature} \\
+\cmidrule(lr){2-3}\cmidrule(l){5-6}
+Venue & Watermark & 2\ms hold & p50\,/\,p99 & Watermark & 2\ms hold \\
 \midrule
-Off & 21 (2.8\%) & 11 (1.5\%) & 0 \\
-0.5\ms & 394 (52.5\%) & -- & 0.5\ms \\
-1\ms & 684 (91.2\%) & -- & 1\ms \\
-2\ms & 750 (100\%) & 750 (100\%) & 2\ms \\
+Nasdaq, 1x & 748/748 & 748/748 & 53\us\,/\,2.9\ms & 369/750 (49\%) & 750/750 \\
+Nasdaq, 2x & 743/743 & 708/743 & 72\us\,/\,15.6\ms & -- & -- \\
+NYSE & 750/750 & 750/750 & 92\us\,/\,13.1\ms & 108/250 (43\%) & 250/250 \\
+CME & 750/750 & 705/750 & 119\us\,/\,14.7\ms & 122/250 (49\%) & 235/250 \\
+IEX & 750/750 & 750/750 & 45\us\,/\,0.24\ms & 84/250 (34\%) & 250/250 \\
+Eurex & 750/750 & 735/750 & 93\us\,/\,17.0\ms & 106/250 (42\%) & 245/250 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\subsection{Relation to the simulation}
+The 2\ms hold blocked every tainted order on Nasdaq 1x, NYSE and IEX, but released 45 on CME, 15 on Eurex and 35 on Nasdaq 2x, because during bursts the invalidation arrived later than 2\ms. A fixed hold is safe only if it exceeds the worst detection lag, which is load dependent; the watermark gate waits exactly as long as inspection takes and never releases an order whose inputs have not been inspected.
 
-The testbed gate blocked every tainted order, while the simulated watermark gate stopped 21 to 28\%. The two numbers measure different gates and should not be compared as if they were the same mechanism. The time-based gate waits for the detector regardless of whether earlier packets passed, so it also stops orders built on the early packets of a multi-packet attack. It pays for this with a fixed 2\ms delay on every order, about 270 times the 7.5\us forwarding latency, which is far more than inline inspection costs. The testbed therefore confirms the trade-off rather than escaping it: in this configuration SSF's forwarding path is cheap, but a gate strong enough to stop multi-packet taint costs order latency on the order of the detection lag. The watermark gate releases orders as soon as their inputs are verified but stops only taint that per-packet inspection can see.
+\subsubsection{Multi-frame attacks}
+
+With the 5-frame signature the watermark gate blocked only 34 to 49\% of tainted orders. The first four frames of an episode pass inspection individually, the watermark moves past them, and orders built on them are released before the fifth frame raises the alert. Orders built on the fifth frame, and on earlier frames whose watermark had not yet arrived when the alert came, are blocked. This is the limitation stated after Theorem~\ref{thm:gate}, now measured on real software. The 2\ms hold blocked 94 to 100\% in the same runs, at a cost of 2\ms on every order.
+
+\subsubsection{Receiver losses and counting}
+
+In the first campaign the NYSE runs lost about 128,000 benign frames in total, all at server-1's A1 port (receive-ring overruns), while server-2 dropped none. A0 transmit completions and A1 receive shared one core. Moving A1's receive interrupt to its own core (CPU 18) removed the losses on every venue, and the second campaign, reported above, used that setting throughout; the latency medians did not change. Some tainted-order counts are below 250 per run (743 of 750 at Nasdaq 2x) because the gate is a Python AF\_PACKET receiver and its socket dropped frames during bursts (for example 3,828 frames in one Nasdaq run and 19,260 in one NYSE run); orders that were never seen cannot be counted in either direction. The watermark and invalidation messages travel over a separate UDP socket, which recorded no receive errors.
+
+\subsubsection{The cost of ordering}
+
+An earlier configuration with four receive queues and four inspection workers gave a lower tail: baseline probe p99 7.4 to 7.5\us and SSF p99 8.1 to 12.5\us at Nasdaq 1x, against 14.3 and 24.1\us here. In that configuration a time-based hold blocked 2.8\% of tainted orders with no hold, 52.5\% at 0.5\ms, 91.2\% at 1\ms and 100\% at 2\ms, but beacons on one queue could overtake attack frames on another, so a watermark gate could not be used safely. The single-queue configuration buys the in-order inspection that the watermark needs at the price of a higher tail for every frame, including the baseline's. A hardware data path that stamps sequence numbers at ingress and inspects in parallel while committing in order would remove this trade-off.
+
+\subsection{Simulation and hardware compared}
+\label{sec:eval-compare}
+
+Table~\ref{tab:simhw} sets the two evaluations side by side. They agree on the shape of the result. The forwarding path is cheap and inline inspection is not. A per-packet watermark gate is exact for attacks that per-packet inspection can see, and it leaks orders built on the early packets of multi-packet attacks. On hardware the watermark gate stopped a larger share of 5-frame taint (34 to 49\%) than the simulation's 21 to 28\%. The testbed's episodes are short and dense, so the alert often arrives before the watermark has passed the earlier frames, whereas the simulated attacks spread over more packets and longer times. The numbers are not directly comparable; both show that most multi-packet taint escapes a per-packet gate. The simulation tests the exposure and verification-lag bounds and floods, which the testbed does not. The testbed measures detection, enforcement and gate behaviour on real software, which the simulation models.
+
+\begin{table}[t]
+\centering
+\caption{Simulation and hardware testbed compared. Simulation values are over the main runs and full replays; testbed values are medians from the second campaign.}
+\label{tab:simhw}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.37\textwidth}>{\raggedright\arraybackslash}p{0.37\textwidth}@{}}
+\toprule
+Quantity & Simulation (real timing, modeled attacks and inspection) & Hardware testbed (real software, synthetic attack frames) \\
+\midrule
+Traffic & Six captures, five venues, 60\,s and 600\,s & Same five venues, 60\,s each; Nasdaq also at 2x \\
+SSF forwarding cost & 0.3\us fast-path floor once inspection matches the 100\us peak & +0.55 to 0.65\us p50 over plain forwarding \\
+Inline inspection cost & +2.9 to 16\us p99 at the SSF floor throughput & +6.9 to 7.0\us p50, +8.5 to 40.5\us p99 \\
+Exposure and lag bounds & 82,609 episodes, no violation & Not tested \\
+Detection lag & Modeled & 46 to 58\us (1-frame), 221 to 237\us (5-frame) \\
+Enforcement & Modeled, 2 to 5\us & 2.1 to 3.0\ms tc rule install; 0 leaks after it \\
+Watermark gate, per-packet attacks & Exact by Theorem~\ref{thm:gate} & 100\% blocked, 0 benign blocked \\
+Watermark gate, multi-packet attacks & 21 to 28\% of tainted orders stopped & 34 to 49\% blocked (5-frame) \\
+Benign order delay & $\max(0,V-C)$ (Proposition~\ref{prop:free}) & 45 to 119\us p50; 0.24 to 17\ms p99 \\
+Floods & Guard falls back to inline; latency rises to inline level & Not tested \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 %% ---------------------------------------------------------------------
 \section{Discussion}
@@ -549,7 +603,9 @@ The testbed gate blocked every tainted order, while the simulated watermark gate
 
 \paragraph{Sizing inspection} On these feeds, 1\ms peaks range from 0.15\Gbps (IEX) to 5.4\Gbps (Eurex) while means are 7 to 356\,Mbps, and frame size rather than packet rate drives the spread. SSF's switch-over point follows the 100\us peak, which for IEX is seven times its 1\ms peak. Below that capacity the guard correctly falls back to inline, so SSF's benefit depends on provisioning inspection for microbursts.
 
-\paragraph{Flow-level commit gating} The simulation shows that per-packet watermarks cannot stop orders built on the early packets of a multi-packet attack, and the testbed shows that a fixed settle delay can, at a cost of the detector's horizon on every order. Intermediate designs are possible: apply the settle delay only to flows the risk model marks as high risk; publish flow-level verdict watermarks that advance only when a flow's detector state is clean; or accept such orders and rely on fast compensating cancels, which turns the problem into bounding $T_{cmp}$. Combining a watermark gate with a per-flow settle delay sized to that flow's detection horizon is the most direct next step.
+\paragraph{Flow-level commit gating} Both evaluations show that per-packet watermarks cannot stop orders built on the early packets of a multi-packet attack. On the testbed a fixed 2\ms settle delay stopped 94 to 100\% of them, but it delays every order by the full hold and still released some tainted orders on bursty feeds, where detection lag exceeded the hold. Intermediate designs are possible: apply the settle delay only to flows the risk model marks as high risk; publish flow-level verdict watermarks that advance only when a flow's detector state is clean; or accept such orders and rely on fast compensating cancels, which turns the problem into bounding $T_{cmp}$. Combining a watermark gate with a per-flow settle delay sized to that flow's detection horizon is the most direct next step.
+
+\paragraph{Ordering and the watermark} The watermark is only as sound as the ordering beneath it. On the testbed, a watermark carried by in-band beacons was safe only once a single receive queue and a single inspection worker kept beacons behind the frames they cover; with parallel queues a beacon could overtake an attack frame. Parallel inspection is still possible if the fast path stamps a sequence number at ingress and the commit watermark advances only over the contiguous prefix of verified sequence numbers, as a processor's reorder buffer does. This is the natural design for an FPGA or P4 fast path, and it would keep the median gate wait of tens of microseconds measured here without the millisecond tail of serialized inspection.
 
 \paragraph{Flood shedding} The guard protects exposure but not latency under floods. A deployable design needs rate limiting or drop-unverified policies at admission so that floods do not inflate benign latency.
 
@@ -563,7 +619,7 @@ The testbed gate blocked every tainted order, while the simulated watermark gate
 
 \paragraph{Simulation} The attacks, detector, inspection service time, enforcement and compensation times are modeled, not measured; only benign packet timing, sizes and channels are real. The AODPI baseline is a simplified model, not the published system. The captures are six sample files from five venues with one date per venue (CME, July 2023; Nasdaq, NYSE and IEX, August 2023; Eurex, April 2025), each only 10 minutes long, so full sessions and news events are untested. Nasdaq, NYSE and Eurex cover only the A feed and IEX only the B feed, and the IEX capture point is not documented. No Asian venue is included. The switch-over sizing rule is an empirical fit on a coarse grid.
 
-\paragraph{Testbed} The testbed has replayed only the Nasdaq capture; the CME, NYSE and Eurex peaks fit 10GbE except Eurex's 20\us bursts. The DUT is a Linux software data path on general-purpose cores, not an FPGA or P4 device. The gate is time-based and holds every order for the full hold; the watermark gate has not yet been implemented on hardware. Attack frames are synthetic markers matched by a custom rule, not real exploits, so detection lag reflects Suricata's handling of a simple signature. A direct-cable calibration of the DUT's own latency has not been run, and the source of tcpreplay's send retries and of SSF's run-to-run p99 variation at 1x is unexplained. Three runs per configuration support ranges but not formal confidence intervals.
+\paragraph{Testbed} The DUT is a Linux software data path on general-purpose cores, not an FPGA or P4 device, and each venue is represented by one 60\,s window. Attack frames are synthetic markers matched by custom rules, not real exploits, so detection lag reflects Suricata's handling of simple signatures, and the 5-frame signature is one stand-in for multi-packet attacks. The watermark-gate decisions were computed from the gate's live, timestamped events, while the live gate enforced a 2\ms hold; a gate that enforces the watermark rule on the wire has not been run. Mock orders are every 1000th received frame, not orders from a trading strategy, and the gate's Python receiver dropped some frames during bursts. Floods and the backlog guard were not exercised on hardware. The single-queue configuration needed for in-order inspection raised tail latency, and the Nasdaq 2x SSF p99 differed by a factor of two between campaigns for reasons not isolated. Three runs per configuration, and one for most 5-frame runs, support ranges but not formal confidence intervals.
 
 \paragraph{Model} The bounds depend on correctly measured worst-case $T_{dec}$, $T_{enf}$ and $T_{cmp}$, and on $\bar\tau_f$, which the detector designer must supply. Cancel semantics differ by venue.
 
@@ -571,7 +627,7 @@ The testbed gate blocked every tainted order, while the simulated watermark gate
 \section{Conclusion}
 \label{sec:conclusion}
 
-SSF shifts the question from whether to inspect a packet to when inspection must commit. It forwards admitted flows at once, inspects every packet off the critical path, bounds the time harm can accrue with a network-calculus exposure window that a backlog guard keeps valid under floods, and holds orders at an egress gate so that speculative work stays internal until it is verified. In a trace-driven simulation on real packet timing from five venues, the exposure bound held across 82,609 detected-attack episodes, the verification-lag bound held under floods, and SSF matched out-of-band latency once inspection was sized for the 100\us peak. On a two-server 10GbE testbed, a software SSF path added 0.7\us at the median over plain forwarding against 8.3\us for inline Suricata. Two limitations stand out. A per-packet watermark gate stops only about a quarter of orders tainted by multi-packet attacks, while a time-based gate that stops all of them delays every order by the detection lag. And under floods beyond inspection capacity SSF falls back to inline latency. Flow-aware gating, flood shedding and a hardware data path are the next steps.
+SSF shifts the question from whether to inspect a packet to when inspection must commit. It forwards admitted flows at once, inspects every packet off the critical path, bounds the time harm can accrue with a network-calculus exposure window that a backlog guard keeps valid under floods, and holds orders at an egress gate so that speculative work stays internal until it is verified. In a trace-driven simulation on real packet timing from five venues, the exposure bound held across 82,609 detected-attack episodes, the verification-lag bound held under floods, and SSF matched out-of-band latency once inspection was sized for the 100\us peak. On a two-server 10GbE testbed replaying the same five venues, a software SSF path added 0.55 to 0.65\us at the median over plain forwarding against about 7\us for inline Suricata, and a watermark gate driven by in-band inspection beacons blocked every order tainted by single-frame attacks with no benign order blocked and a median benign wait of 45 to 119\us. Three limitations stand out. A per-packet watermark gate stops only a minority of orders tainted by multi-packet attacks (21 to 28\% in simulation, 34 to 49\% on hardware), while a fixed hold that stops more of them delays every order and still fails when detection lags behind bursts. The in-order inspection that the watermark needs costs tail latency on a software path, with p99 gate waits of several milliseconds on bursty feeds. And under floods beyond inspection capacity SSF falls back to inline latency. Flow-aware gating, flood shedding and a hardware data path that inspects in parallel but commits in order are the next steps.
 
 %% ---------------------------------------------------------------------
 \section*{CRediT authorship contribution statement}

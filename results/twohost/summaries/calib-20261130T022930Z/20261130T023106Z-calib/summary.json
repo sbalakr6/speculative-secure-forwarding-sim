@@ -1,0 +1,150 @@
+{
+  "run": "20261130T023106Z-calib",
+  "mode": "calib",
+  "speed": 1,
+  "hold_us": 0,
+  "frames_sent": 2348513,
+  "frames_received": 2348513,
+  "unmatched_received": 0,
+  "benign_sent": 2348263,
+  "benign_delivered": 2348263,
+  "benign_lost": 0,
+  "benign_latency_us": {
+    "p50": 7.066,
+    "p99": 12.937,
+    "p99.9": 15.635,
+    "max": 643.039,
+    "mean": 7.684
+  },
+  "replay_rate": {
+    "mbps": 42.58,
+    "pps": 39141.94
+  },
+  "capture_drops": {
+    "rep": 0,
+    "cons": 0
+  },
+  "attack": {
+    "episodes": 50,
+    "frames_sent": 250,
+    "frames_delivered": 250,
+    "episodes_detected": 0,
+    "leaked_after_enforce": 0,
+    "exposure_us": {
+      "p50": 189.653,
+      "p99": 396.221,
+      "p99.9": 396.221,
+      "max": 396.221,
+      "mean": 204.025
+    },
+    "detect_us": {
+      "p50": null,
+      "p99": null,
+      "p99.9": null,
+      "max": null,
+      "mean": null
+    },
+    "ids_to_controller_us": {
+      "p50": null,
+      "p99": null,
+      "p99.9": null,
+      "max": null,
+      "mean": null
+    },
+    "enforce_us": {
+      "p50": null,
+      "p99": null,
+      "p99.9": null,
+      "max": null,
+      "mean": null
+    },
+    "bound_violations": 0
+  },
+  "gate": {
+    "frames": 2348513,
+    "orders_benign": 2348,
+    "released_benign": 2348,
+    "orders_tainted": 250,
+    "released_tainted": 250,
+    "af_packet_drops": 0,
+    "hold_us": 0.0
+  },
+  "testbed": "two-server (server-1 replay/consume, server-2 DUT), X710 10GbE direct DAC links",
+  "timing_note": "benign_latency_us uses server-1 kernel software timestamps (A0 out -> A1 in); probe.probe_hw_us uses X710 hardware timestamps on PTP-format probes",
+  "probe_interval_us": 1000,
+  "probe": {
+    "sent": 68790,
+    "received": 68790,
+    "lost": 0,
+    "hw_over_50us": 0,
+    "hw_over_100us": 0,
+    "hw_outliers_over_100us": [],
+    "replay_start_after_first_probe_s": 4.811,
+    "stall_events": [],
+    "tx_hw_stamped": 68789,
+    "rx_hw_stamped": 68790,
+    "probe_hw_us": {
+      "n": 68789,
+      "p50": 0.345,
+      "p99": 0.35,
+      "p99.9": 0.403,
+      "max": 0.489,
+      "min": 0.34,
+      "mean": 0.346
+    },
+    "probe_sw_us": {
+      "n": 68790,
+      "p50": 7.098,
+      "p99": 8.823,
+      "p99.9": 9.848,
+      "max": 37.297,
+      "min": 6.309,
+      "mean": 7.17
+    },
+    "probe_hw_us_during_replay": {
+      "n": 59990,
+      "p50": 0.345,
+      "p99": 0.35,
+      "p99.9": 0.438,
+      "max": 0.489,
+      "min": 0.34,
+      "mean": 0.345
+    },
+    "probe_hw_us_outside_replay": {
+      "n": 8799,
+      "p50": 0.346,
+      "p99": 0.349,
+      "p99.9": 0.349,
+      "max": 0.35,
+      "min": 0.343,
+      "mean": 0.346
+    }
+  },
+  "clock": {
+    "phc2sys_A0": {
+      "samples": 1139,
+      "p50_ns": 7,
+      "p99_ns": 14,
+      "max_ns": 17
+    },
+    "phc2sys_A1": {
+      "samples": 1139,
+      "p50_ns": 7,
+      "p99_ns": 14,
+      "max_ns": 17
+    },
+    "ptp4l_slave": null,
+    "phc2sys_B1": null
+  },
+  "probe_hw_error_bound_ns_p99": 28,
+  "nic": {
+    "A0": {
+      "port.tx_hwtstamp_skipped": 1
+    },
+    "A1": {},
+    "B0": null,
+    "B1": null
+  },
+  "gate_invalidations": 0,
+  "warnings": []
+}

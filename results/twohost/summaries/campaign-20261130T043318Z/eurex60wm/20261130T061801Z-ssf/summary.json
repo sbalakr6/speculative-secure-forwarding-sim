@@ -1,0 +1,427 @@
+{
+  "run": "20261130T061801Z-ssf",
+  "mode": "ssf",
+  "speed": 1,
+  "hold_us": 2000,
+  "frames_sent": 2398283,
+  "frames_received": 2398283,
+  "unmatched_received": 0,
+  "benign_sent": 2398033,
+  "benign_delivered": 2398033,
+  "benign_lost": 0,
+  "benign_latency_us": {
+    "p50": 23.587,
+    "p99": 61.109,
+    "p99.9": 4807.341,
+    "max": 10571.049,
+    "mean": 38.3
+  },
+  "replay_rate": {
+    "mbps": 242.21,
+    "pps": 39972.09
+  },
+  "capture_drops": {
+    "rep": 0,
+    "cons": 0
+  },
+  "attack": {
+    "episodes": 50,
+    "frames_sent": 250,
+    "frames_delivered": 250,
+    "episodes_detected": 50,
+    "leaked_after_enforce": 0,
+    "exposure_us": {
+      "p50": 198.694,
+      "p99": 361.019,
+      "p99.9": 361.019,
+      "max": 361.019,
+      "mean": 227.922
+    },
+    "detect_us": {
+      "p50": 50.924,
+      "p99": 83.308,
+      "p99.9": 83.308,
+      "max": 83.308,
+      "mean": 54.365
+    },
+    "ids_to_controller_us": {
+      "p50": 40.412,
+      "p99": 69.212,
+      "p99.9": 69.212,
+      "max": 69.212,
+      "mean": 43.722
+    },
+    "enforce_us": {
+      "p50": 2682.661,
+      "p99": 3167.39,
+      "p99.9": 3167.39,
+      "max": 3167.39,
+      "mean": 2689.568
+    },
+    "bound_violations": 0
+  },
+  "gate": {
+    "frames": 1798285,
+    "beacons": 599998,
+    "watermarks": 599998,
+    "orders_benign": 1798,
+    "released_benign": 1798,
+    "invalidations": 50,
+    "orders_tainted": 250,
+    "blocked_tainted": 245,
+    "released_tainted": 5,
+    "af_packet_drops": 0,
+    "udp_rcvbuf_errors_host": 0,
+    "hold_us": 2000.0
+  },
+  "testbed": "two-server (server-1 replay/consume, server-2 DUT), X710 10GbE direct DAC links",
+  "timing_note": "benign_latency_us uses server-1 kernel software timestamps (A0 out -> A1 in); probe.probe_hw_us uses X710 hardware timestamps on PTP-format probes",
+  "probe_interval_us": 1000,
+  "probe": {
+    "sent": 70943,
+    "received": 70943,
+    "lost": 0,
+    "hw_over_50us": 32,
+    "hw_over_100us": 1,
+    "hw_outliers_over_100us": [
+      {
+        "seq": 38171,
+        "t_s": 38.171,
+        "us": 114.984
+      }
+    ],
+    "replay_start_after_first_probe_s": 6.634,
+    "stall_events": [
+      {
+        "first_seq": 38171,
+        "peak_us": 115.0,
+        "probes": 1,
+        "probe_t_s": 38.171,
+        "replay_offset_s": 31.537,
+        "utc": "2026-11-30T06:18:44.404+00:00",
+        "replayed_frames_20ms_before": 4555,
+        "max_frames_per_ms_20ms_before": 452
+      }
+    ],
+    "tx_hw_stamped": 70942,
+    "rx_hw_stamped": 70909,
+    "probe_hw_us": {
+      "n": 70908,
+      "p50": 7.311,
+      "p99": 24.948,
+      "p99.9": 41.015,
+      "max": 114.984,
+      "min": 6.134,
+      "mean": 8.216
+    },
+    "probe_sw_us": {
+      "n": 70943,
+      "p50": 13.965,
+      "p99": 38.965,
+      "p99.9": 1793.558,
+      "max": 10551.232,
+      "min": 12.018,
+      "mean": 20.003
+    },
+    "probe_hw_us_during_replay": {
+      "n": 59956,
+      "p50": 7.284,
+      "p99": 26.072,
+      "p99.9": 41.785,
+      "max": 114.984,
+      "min": 6.134,
+      "mean": 8.346
+    },
+    "probe_hw_us_outside_replay": {
+      "n": 10952,
+      "p50": 7.48,
+      "p99": 8.254,
+      "p99.9": 8.999,
+      "max": 31.661,
+      "min": 6.84,
+      "mean": 7.502
+    }
+  },
+  "clock": {
+    "phc2sys_A0": {
+      "samples": 1291,
+      "p50_ns": 7,
+      "p99_ns": 14,
+      "max_ns": 20
+    },
+    "phc2sys_A1": {
+      "samples": 1292,
+      "p50_ns": 7,
+      "p99_ns": 14,
+      "max_ns": 17
+    },
+    "ptp4l_slave": {
+      "samples": 81,
+      "p50_ns": 10,
+      "p99_ns": 15,
+      "max_ns": 17
+    },
+    "phc2sys_B1": {
+      "samples": 1295,
+      "p50_ns": 7,
+      "p99_ns": 18,
+      "max_ns": 25
+    }
+  },
+  "probe_hw_error_bound_ns_p99": 28,
+  "nic": {
+    "A0": {
+      "port.tx_hwtstamp_skipped": 1
+    },
+    "A1": {
+      "rx_cache_busy": 5073
+    },
+    "B0": {},
+    "B1": {}
+  },
+  "policies": {
+    "hold_0us": {
+      "tainted": 250,
+      "tainted_blocked": 147,
+      "tainted_released": 103,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 0.0,
+        "p99": 0.0,
+        "p99.9": 0.0,
+        "max": 0.0
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 0.0,
+        "p99": 0.0,
+        "p99.9": 0.0,
+        "max": 0.0
+      }
+    },
+    "hold_250us": {
+      "tainted": 250,
+      "tainted_blocked": 245,
+      "tainted_released": 5,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 250.0,
+        "p99": 250.0,
+        "p99.9": 250.0,
+        "max": 250.0
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 250.0,
+        "p99": 250.0,
+        "p99.9": 250.0,
+        "max": 250.0
+      }
+    },
+    "hold_500us": {
+      "tainted": 250,
+      "tainted_blocked": 245,
+      "tainted_released": 5,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 500.0,
+        "p99": 500.0,
+        "p99.9": 500.0,
+        "max": 500.0
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 500.0,
+        "p99": 500.0,
+        "p99.9": 500.0,
+        "max": 500.0
+      }
+    },
+    "hold_1000us": {
+      "tainted": 250,
+      "tainted_blocked": 245,
+      "tainted_released": 5,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 1000.0,
+        "p99": 1000.0,
+        "p99.9": 1000.0,
+        "max": 1000.0
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 1000.0,
+        "p99": 1000.0,
+        "p99.9": 1000.0,
+        "max": 1000.0
+      }
+    },
+    "hold_2000us": {
+      "tainted": 250,
+      "tainted_blocked": 245,
+      "tainted_released": 5,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 2000.0,
+        "p99": 2000.0,
+        "p99.9": 2000.0,
+        "max": 2000.0
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 2000.0,
+        "p99": 2000.0,
+        "p99.9": 2000.0,
+        "max": 2000.0
+      }
+    },
+    "watermark": {
+      "tainted": 250,
+      "tainted_blocked": 250,
+      "tainted_released": 0,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 91.8,
+        "p99": 17218.2,
+        "p99.9": 21279.6,
+        "max": 22589.7
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 186.1,
+        "p99": 11997.2,
+        "p99.9": 12044.1,
+        "max": 12044.1
+      }
+    },
+    "hybrid_250us": {
+      "tainted": 250,
+      "tainted_blocked": 250,
+      "tainted_released": 0,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 91.8,
+        "p99": 17218.2,
+        "p99.9": 21279.6,
+        "max": 22589.7
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 219.7,
+        "p99": 11997.2,
+        "p99.9": 12044.1,
+        "max": 12044.1
+      }
+    },
+    "hybrid_500us": {
+      "tainted": 250,
+      "tainted_blocked": 250,
+      "tainted_released": 0,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 92.2,
+        "p99": 17218.2,
+        "p99.9": 21279.6,
+        "max": 22589.7
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 334.6,
+        "p99": 11997.2,
+        "p99.9": 12044.1,
+        "max": 12044.1
+      }
+    },
+    "hybrid_1000us": {
+      "tainted": 250,
+      "tainted_blocked": 250,
+      "tainted_released": 0,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 92.2,
+        "p99": 17218.2,
+        "p99.9": 21279.6,
+        "max": 22589.7
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 825.5,
+        "p99": 11997.2,
+        "p99.9": 12044.1,
+        "max": 12044.1
+      }
+    },
+    "hybrid_2000us": {
+      "tainted": 250,
+      "tainted_blocked": 250,
+      "tainted_released": 0,
+      "benign": 1754,
+      "benign_blocked": 0,
+      "never_cleared": 0,
+      "benign_delay_us": {
+        "n": 1754,
+        "p50": 92.2,
+        "p99": 17218.2,
+        "p99.9": 21279.6,
+        "max": 22589.7
+      },
+      "tainted_delay_us": {
+        "n": 250,
+        "p50": 1824.0,
+        "p99": 11997.2,
+        "p99.9": 12044.1,
+        "max": 12044.1
+      }
+    },
+    "_info": {
+      "orders": 2004,
+      "watermarks": 599998,
+      "beacons_seen": 599998,
+      "highest_wm": 599998,
+      "highest_beacon": 599998,
+      "new_flows_after_warmup": 61,
+      "attack_sources_in_warmup": 1,
+      "warmup_s": 0.5
+    }
+  },
+  "link_tap": null,
+  "watermark_lag_us": {
+    "forwarded": 599998,
+    "lag": {
+      "n": 5999,
+      "p50": 23.4,
+      "p99": 56.9,
+      "p99.9": 660.1,
+      "max": 1345.6
+    }
+  },
+  "gate_invalidations": 50,
+  "warnings": []
+}

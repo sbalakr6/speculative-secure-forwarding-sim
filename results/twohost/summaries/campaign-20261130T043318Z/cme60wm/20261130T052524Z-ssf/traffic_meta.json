@@ -1,0 +1,15 @@
+{
+  "source": "dc3-glbx-ab-dedup-20230717T133000.pcap.zst",
+  "start_ns": null,
+  "offset_s": 0.0,
+  "duration_s": 60.0,
+  "benign_frames": 3992145,
+  "attack_frames": 250,
+  "episodes": 50,
+  "beacons": 599999,
+  "beacon_us": 100.0,
+  "mean_pps": 66536,
+  "peak_1ms_pps": 565000,
+  "bytes": 2707676504,
+  "seed": 1
+}

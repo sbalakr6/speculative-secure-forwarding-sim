@@ -1,0 +1,15 @@
+{
+  "source": "fr2-xeur-eobi-a-20250414T140000.pcap.zst",
+  "start_ns": null,
+  "offset_s": 0.0,
+  "duration_s": 60.0,
+  "benign_frames": 1798037,
+  "attack_frames": 250,
+  "episodes": 50,
+  "beacons": 599999,
+  "beacon_us": 100.0,
+  "mean_pps": 29967,
+  "peak_1ms_pps": 1128000,
+  "bytes": 1816556572,
+  "seed": 1
+}
