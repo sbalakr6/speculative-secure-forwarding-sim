@@ -72,24 +72,28 @@ def main():
         if not src or src in blocked:
             continue
         blocked.add(src)
+        # Invalidate at the gate first: the gate only needs to learn the source before its hold expires,
+        # and the tc rule install (fork + exec of tc, about 1.5 ms) would otherwise sit in front of it.
+        t_notify = time.time_ns()
+        inv = json.dumps({"src_ip": src, "t_ns": t_notify}).encode()
+        if g is not None:
+            try:
+                g.sendto(inv, a.gate_sock)
+            except OSError:
+                pass
+        if gu is not None:
+            try:
+                gu[0].sendto(inv, gu[1])
+            except OSError:
+                pass
         rc = 0
         if not a.dry_run:
             rc = subprocess.run(["tc", "filter", "add", "dev", a.dev, "ingress", "prio", str(a.prio), "protocol",
                                  "ip", "flower", "src_ip", src, "action", "drop"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
         t_enf = time.time_ns()
-        if g is not None:
-            try:
-                g.sendto(json.dumps({"src_ip": src, "t_ns": t_enf}).encode(), a.gate_sock)
-            except OSError:
-                pass
-        if gu is not None:
-            try:
-                gu[0].sendto(json.dumps({"src_ip": src, "t_ns": t_enf}).encode(), gu[1])
-            except OSError:
-                pass
         log.write(json.dumps({"src_ip": src, "eve_pkt_ts_ns": eve_ts_ns(ev["timestamp"]), "t_read_ns": t_read,
-                              "t_enforced_ns": t_enf, "tc_rc": rc, "sid": ev.get("alert", {}).get("signature_id")})
+                              "t_notified_ns": t_notify, "t_enforced_ns": t_enf, "tc_rc": rc, "sid": ev.get("alert", {}).get("signature_id")})
                   + "\n")
     log.write(json.dumps({"summary": True, "alerts": n_alerts, "sources_blocked": len(blocked)}) + "\n")
     log.close()

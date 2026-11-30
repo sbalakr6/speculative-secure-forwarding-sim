@@ -196,6 +196,14 @@ def analyze(run, calib=None):
             out["probe"]["dut_added_hw_us_p50"] = round(out["probe"]["probe_hw_us"]["p50"] - floor, 3)
             out["probe"]["dut_added_hw_us_p99"] = round(out["probe"]["probe_hw_us"]["p99"] - floor, 3)
             out["probe"]["calib_run"] = calib["run"]
+    warn = []
+    if cfg.get("mode") == "ssf" and out["attack"].get("episodes_detected") and not out["gate"].get("invalidations"):
+        warn.append("gate received no invalidations although the controller detected episodes "
+                    "(check that UDP to the gate port reaches server-1, e.g. ufw)")
+    out["gate_invalidations"] = out["gate"].get("invalidations", 0)
+    out["warnings"] = warn
+    for w in warn:
+        print("WARNING:", w, file=sys.stderr)
     json.dump(out, open(os.path.join(run, "summary.json"), "w"), indent=2)
     return out
 

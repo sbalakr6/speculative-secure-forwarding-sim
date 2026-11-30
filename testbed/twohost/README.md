@@ -66,6 +66,12 @@ Probes measure the path latency seen at the probe instants; they are a sample, n
      ny4-xnas-tvitch-a-20230822T133000.pcap.zst --duration 60 --episodes 50 --out ~/ssf-data/nasdaq60
    ```
 
+Firewall: the gate on server-1 receives invalidations from server-2 over UDP 9999 on the A1-B1 link. If ufw
+is active on server-1, allow only that flow:
+```
+sudo ufw allow in on eno2np1 from 192.0.2.6 to 192.0.2.5 port 9999 proto udp
+```
+
 ## Each session (after a reboot)
 
 ```

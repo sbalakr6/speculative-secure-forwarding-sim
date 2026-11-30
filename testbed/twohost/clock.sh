@@ -19,7 +19,7 @@
 set -uo pipefail
 DUT=${DUT:-labuser@192.0.2.37}
 A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B1=${B1:-eno2np1}
-LOCK_NS=${LOCK_NS:-1000}
+LOCK_NS=${LOCK_NS:-1000}; SETTLE_NS=${SETTLE_NS:-100}; SETTLE_N=${SETTLE_N:-10}
 D=/run/ssf-clock
 # Ubuntu confines ptp4l with AppArmor: it may only read config files under /etc/linuxptp/.
 CFG=/etc/linuxptp
@@ -93,8 +93,9 @@ R
     echo "server-1 ptp4l exited:"; head -n 5 $D/ptp4l_gm.log; exit 1; fi
   if ! rsh "sudo -n kill -0 \$(sudo -n cat $D/ptp4l_slave.pid)" 2>/dev/null; then
     echo "server-2 ptp4l exited:"; rsh "sudo -n head -n 5 $D/ptp4l_slave.log"; exit 1; fi
-  echo "waiting for lock (|offset| < $LOCK_NS ns on every servo, up to 120 s)"
-  for _ in $(seq 1 60); do
+  echo "waiting for lock (|offset| < $LOCK_NS ns on every servo, then $SETTLE_N checks in a row < $SETTLE_NS ns; up to 240 s)"
+  good=0
+  for _ in $(seq 1 120); do
     sleep 2
     rsh "sudo -n cat $D/ptp4l_slave.log" > $D/ptp4l_slave.remote.log 2>/dev/null
     # Start server-2's system-clock servo only after its NIC clock has locked to server-1. If it starts
@@ -106,7 +107,7 @@ R
       echo "  server-2 NIC clock locked; starting server-2 system clock servo"
     fi
     rsh "sudo -n cat $D/phc2sys_B1.log" > $D/phc2sys_B1.remote.log 2>/dev/null || : > $D/phc2sys_B1.remote.log
-    ok=1; line=""
+    ok=1; settled=1; line=""
     sst=$(port_state $D/ptp4l_slave.remote.log "$B1"); gst=$(port_state $D/ptp4l_gm.log "$A1")
     line=" server-1=$gst server-2=$sst"
     [ "$sst" = SLAVE ] || ok=0
@@ -114,11 +115,15 @@ R
       v=$(last_offset "$f"); line="$line $(basename "$f" .log)=$v"
       [ "$v" = none ] && { ok=0; continue; }
       [ "$v" -lt "$LOCK_NS" ] || ok=0
+      [ "$v" -lt "$SETTLE_NS" ] || settled=0
     done
-    echo " $line"
-    [ $ok = 1 ] && { echo "clock locked"; exit 0; }
+    # After a cold boot the servos lock below 1 us quickly but take a minute or two to settle; runs started
+    # in that window showed clock p99 of about 0.5-1 us instead of about 15 ns.
+    if [ $ok = 1 ] && [ $settled = 1 ]; then good=$((good + 1)); else good=0; fi
+    echo " $line  settled=$good/$SETTLE_N"
+    [ $good -ge "$SETTLE_N" ] && { echo "clock locked"; exit 0; }
   done
-  echo "clock did not lock within 120 s"; diag; exit 1
+  echo "clock did not settle within 240 s"; diag; exit 1
 }
 
 local_only() {

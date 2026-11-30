@@ -116,7 +116,7 @@ $(capture_block)"
     tpacket-v3: no
     ring-size: 65536
   - interface: $B1
-    threads: 1
+    threads: $IDS_THREADS
     cluster-id: 97
     cluster-type: cluster_flow
     copy-mode: ips
