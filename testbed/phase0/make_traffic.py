@@ -110,6 +110,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
     ap.add_argument("--offset", type=float, default=0.0, help="seconds after the first packet")
+    ap.add_argument("--start-ns", type=int, default=0,
+                    help="absolute capture time (ns since epoch) that --offset counts from; default first packet")
     ap.add_argument("--duration", type=float, default=60.0)
     ap.add_argument("--episodes", type=int, default=50)
     ap.add_argument("--pkts-per-episode", type=int, default=5)
@@ -126,7 +128,7 @@ def main():
     t0 = None
     for ts, fr in iter_frames(a.src):
         if t0 is None:
-            t0 = ts
+            t0 = a.start_ns or ts
         if ts < t0 + int(a.offset * 1e9):
             continue
         if ts >= t0 + int((a.offset + a.duration) * 1e9):
@@ -174,7 +176,7 @@ def main():
     by_ms = {}
     for t, _ in frames:
         by_ms[t // 1_000_000] = by_ms.get(t // 1_000_000, 0) + 1
-    meta = dict(source=os.path.basename(a.src), offset_s=a.offset, duration_s=round(dur, 3),
+    meta = dict(source=os.path.basename(a.src), start_ns=a.start_ns or None, offset_s=a.offset, duration_s=round(dur, 3),
                 benign_frames=len(frames), attack_frames=len(attacks), episodes=a.episodes,
                 beacons=len(beacons), beacon_us=a.beacon_us,
                 mean_pps=round(len(frames) / dur), peak_1ms_pps=max(by_ms.values()) * 1000,
