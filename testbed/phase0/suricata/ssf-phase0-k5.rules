@@ -1,0 +1,6 @@
+# Multi-packet detection variant: the marker must be seen in 5 frames from the same source before the IDS
+# alerts (detection_filter alerts on matches after the first `count`). This reproduces a detector that
+# needs several packets, so the early packets of an episode are inspected before the attack is known.
+alert udp 10.66.0.0/16 any -> any any (msg:"SSF phase0 attack marker, 5th frame"; content:"SSF-PHASE0-ATTACK"; detection_filter:track by_src, count 4, seconds 10; sid:9000003; rev:1;)
+# Inspection watermark beacon (make_traffic.py --beacon-us).
+alert udp 10.77.0.1 7777 -> any any (msg:"SSF inspection watermark"; content:"SSF-WM"; depth:6; sid:9000002; rev:1;)

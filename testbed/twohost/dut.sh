@@ -13,12 +13,18 @@
 #
 # Environment: B0 [eno1np0] B1 [eno2np1] GATE [192.0.2.5:9999] IDS_THREADS [4]
 #              CPU_IDS [2-5] CPU_CTL [6] IDS_TPACKET [v3] BLOCK_TIMEOUT_MS [1]
+#              RULES [ssf-phase0.rules]  ssf-phase0-k5.rules = detection needs 5 frames per source
+#              TAP_B0 [0]  1 = in-situ link calibration: lock the B0 hardware clock to B1 (phc2sys) and
+#                          record hardware RX stamps of the probes on B0 (probe_b0.csv). AF_PACKET taps see
+#                          a frame before tc ingress, so B0_rx - A0_tx is the inbound link alone.
+#              CPU_TAP [7]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 P0=$HERE/../phase0
 B0=${B0:-eno1np0}; B1=${B1:-eno2np1}; GATE=${GATE:-192.0.2.5:9999}
 IDS_THREADS=${IDS_THREADS:-4}; CPU_IDS=${CPU_IDS:-2-5}; CPU_CTL=${CPU_CTL:-6}
 IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
+RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; CPU_TAP=${CPU_TAP:-7}
 SOCK=/run/ssf-twohost
 
 clear_dut() {
@@ -97,7 +103,7 @@ up() {
       start_bg controller taskset -c "$CPU_CTL" python3 "$P0/controller.py" --eve-sock "$SOCK/eve.sock" \
         --gate-udp "$GATE" --dev "$B0" --log "$RUN/controller.jsonl"
       until [ -S "$SOCK/eve.sock" ]; do sleep 0.1; done
-      mkconf "$RUN" ssf-phase0.rules unix_dgram "$SOCK/eve.sock" "  - interface: ids0
+      mkconf "$RUN" "$RULES" unix_dgram "$SOCK/eve.sock" "  - interface: ids0
     threads: $IDS_THREADS
     cluster-id: 99
     cluster-type: cluster_flow
@@ -129,6 +135,14 @@ $(capture_block)"
       wait_suricata ;;
     *) echo "MODE must be baseline, inline, ssf or calib" >&2; exit 2 ;;
   esac
+  if [ "$TAP_B0" = 1 ] && [ "$MODE" != calib ]; then
+    start_bg phc2sys_B0 phc2sys -s "$B1" -c "$B0" -O 0 -R 16 -m
+    start_bg probe_b0 taskset -c "$CPU_TAP" python3 "$HERE/probe.py" rx --iface "$B0" --out "$RUN/probe_b0.csv" \
+      --ready "$RUN/.b0_ready"
+    for _ in $(seq 1 50); do [ -f "$RUN/.b0_ready" ] && break; sleep 0.1; done
+    sleep 3   # let phc2sys settle B0 onto B1 before the probes start
+    tail -n 3 "$RUN/phc2sys_B0.out" || true
+  fi
   echo "dut up (mode=$MODE)"
 }
 

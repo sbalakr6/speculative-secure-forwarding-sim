@@ -74,6 +74,133 @@ def probes(run):
                 probe_hw_us_outside_replay=stats([v for _, t, v in hw_seq if not (rep0 and rep0 <= t <= rep_end)]))
 
 
+HOLDS_US = (0, 250, 500, 1000, 2000)
+SETTLE_US = (250, 500, 1000, 2000)
+
+
+def _dist(v):
+    if not v:
+        return dict(n=0, p50=None, p99=None, **{"p99.9": None}, max=None)
+    return dict(n=len(v), p50=round(p0.pct(v, 50), 1), p99=round(p0.pct(v, 99), 1),
+                **{"p99.9": round(p0.pct(v, 99.9), 1)}, max=round(max(v), 1))
+
+
+def policies(run, warmup_s=0.5):
+    """Evaluate commit-gate policies from the times the gate recorded (gate_events.json).
+
+    hold_H      release at creation + H; block if the order's source was invalidated by then.
+    watermark   release when a watermark >= dep (the first beacon after the order's read point) has
+                arrived; block if the source was invalidated by then. Orders whose watermark never
+                arrives are counted as never_cleared (held forever: safe, but a liveness failure).
+    hybrid_S    watermark, and also wait until S after the newest flow first seen before the order
+                (flows seen in the first warmup_s of the run count as established feed sources).
+    Delays are in microseconds from order creation to release.
+    """
+    path = os.path.join(run, "gate_events.json")
+    if not os.path.exists(path):
+        return None
+    import bisect
+    ev = json.load(open(path))
+    orders = ev["orders"]
+    if not orders:
+        return None
+    inv = {}
+    for src, t in ev["invalidations"]:
+        inv.setdefault(src, t)
+    wm = sorted(ev["watermarks"], key=lambda x: x[1])
+    wm_t, wm_max, m = [], [], 0
+    for n, t in wm:
+        if n > m:
+            m = n
+            wm_t.append(t)
+            wm_max.append(n)
+
+    def cleared(dep):
+        i = bisect.bisect_left(wm_max, dep)
+        return wm_t[i] if i < len(wm_t) else None
+
+    t_start = min(ev["first_seen"].values()) if ev["first_seen"] else orders[0][0]
+    est = t_start + int(warmup_s * 1e9)
+    newflows = sorted(t for t in ev["first_seen"].values() if t > est)
+    attack_in_warmup = sum(1 for s_, t in ev["first_seen"].items() if s_.startswith("10.66.") and t <= est)
+
+    def newest_before(c):
+        i = bisect.bisect_right(newflows, c)
+        return newflows[i - 1] if i else None
+
+    orders = [o for o in orders if o[0] > est or o[2]]
+    def evaluate(release_fn):
+        r = dict(tainted=0, tainted_blocked=0, tainted_released=0, benign=0, benign_blocked=0, never_cleared=0)
+        db, dt = [], []
+        for c, src, tainted, dep in orders:
+            rel = release_fn(c, dep)
+            r["tainted" if tainted else "benign"] += 1
+            if rel is None:
+                r["never_cleared"] += 1
+                continue
+            blk = src in inv and inv[src] <= rel
+            if tainted:
+                r["tainted_blocked" if blk else "tainted_released"] += 1
+                dt.append((rel - c) / 1000)
+            else:
+                r["benign_blocked"] += blk
+                db.append((rel - c) / 1000)
+        r["benign_delay_us"] = _dist(db)
+        r["tainted_delay_us"] = _dist(dt)
+        return r
+
+    out = {f"hold_{h}us": evaluate(lambda c, dep, h=h: c + h * 1000) for h in HOLDS_US}
+    if wm_t:
+        out["watermark"] = evaluate(lambda c, dep: cleared(dep))
+        for S in SETTLE_US:
+            def hyb(c, dep, S=S):
+                w = cleared(dep)
+                if w is None:
+                    return None
+                nf = newest_before(c)
+                return max(w, nf + S * 1000) if nf is not None else w
+            out[f"hybrid_{S}us"] = evaluate(hyb)
+    bs = ev.get("beacons_seen", [])
+    out["_info"] = dict(orders=len(orders), watermarks=len(ev["watermarks"]), beacons_seen=len(bs),
+                        highest_wm=max(wm_max) if wm_max else 0, highest_beacon=max((b for b, _ in bs), default=0),
+                        new_flows_after_warmup=len(newflows), attack_sources_in_warmup=attack_in_warmup,
+                        warmup_s=warmup_s)
+    return out
+
+
+def link_tap(run):
+    """In-situ link calibration: probes stamped on server-2 B0 (dut/probe_b0.csv, B0 PHC locked to B1).
+
+    link_in  = B0_rx - A0_tx  (inbound cable + A0 TX / B0 RX PHYs)
+    rest     = A1_rx - B0_rx  (server-2 forwarding + outbound cable + PHYs)
+    dut_est  = rest - median(link_in), assuming the outbound link equals the inbound one (same cable
+               type and NIC model). Error: A0/A1 phc2sys, ptp4l A1->B1, phc2sys B1->B0 offsets.
+    """
+    bp, tp, rp = (os.path.join(run, "dut", "probe_b0.csv"), os.path.join(run, "probe_tx.csv"),
+                  os.path.join(run, "probe_rx.csv"))
+    if not all(os.path.exists(x) for x in (bp, tp, rp)):
+        return None
+    tx = {int(r["seq"]): int(r["tx_hw_ns"]) for r in csv.DictReader(open(tp))}
+    rx = {}
+    for r in csv.DictReader(open(rp)):
+        rx.setdefault(int(r["seq"]), int(r["rx_hw_ns"]))
+    b0 = {}
+    for r in csv.DictReader(open(bp)):
+        b0.setdefault(int(r["seq"]), int(r["rx_hw_ns"]))
+    li, rest = [], []
+    for sq, tb in b0.items():
+        if tb and tx.get(sq):
+            li.append((tb - tx[sq]) / 1000)
+            if rx.get(sq):
+                rest.append((rx[sq] - tb) / 1000)
+    if not li:
+        return dict(b0_probes=len(b0), matched=0)
+    med = p0.pct(li, 50)
+    return dict(b0_probes=len(b0), matched=len(li), link_in_us=stats(li), b0_to_a1_us=stats(rest),
+                dut_est_us=stats([x - med for x in rest]),
+                phc2sys_B0=servo_offsets(os.path.join(run, "dut", "phc2sys_B0.out")))
+
+
 def replay_seconds(run):
     try:
         m = re.search(r"sent in ([\d.]+) seconds", open(os.path.join(run, "tcpreplay.txt")).read())
@@ -190,6 +317,16 @@ def analyze(run, calib=None):
         "B0": ethtool_delta(*(os.path.join(run, "dut", f"ethtool_B0_{x}.txt") for x in ("before", "after"))),
         "B1": ethtool_delta(*(os.path.join(run, "dut", f"ethtool_B1_{x}.txt") for x in ("before", "after"))),
     }
+    out["policies"] = policies(run)
+    out["link_tap"] = link_tap(run)
+    try:
+        for line in open(os.path.join(run, "controller.jsonl")):
+            d = json.loads(line)
+            if d.get("summary"):
+                lag = [x[1] / 1000 for x in d.get("wm_lag_ns_sample", [])]
+                out["watermark_lag_us"] = dict(forwarded=d.get("watermarks_forwarded"), lag=_dist(lag))
+    except OSError:
+        pass
     if calib and out["probe"] and calib.get("probe"):
         floor = calib["probe"]["probe_hw_us"]["p50"]
         if floor is not None and out["probe"]["probe_hw_us"]["p50"] is not None:

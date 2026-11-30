@@ -1,2 +1,4 @@
 # Phase 0 attack marker (see make_traffic.py). alert = out-of-band / SSF modes.
 alert udp any any -> any any (msg:"SSF phase0 attack marker"; content:"SSF-PHASE0-ATTACK"; sid:9000001; rev:1;)
+# Inspection watermark beacon (make_traffic.py --beacon-us). The controller turns each alert into a watermark.
+alert udp 10.77.0.1 7777 -> any any (msg:"SSF inspection watermark"; content:"SSF-WM"; depth:6; sid:9000002; rev:1;)

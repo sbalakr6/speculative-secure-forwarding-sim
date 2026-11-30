@@ -6,8 +6,20 @@ order. Each order is held for --hold-us microseconds and then released (written 
 to the exchange), unless an invalidation for its source IP arrives first, in which case it is
 blocked. With --hold-us 0 the gate is disabled (the "ssf-nogate" mode).
 
-Phase 0 gate is time-based: the hold is the verification-lag bound Delta (Theorem 2) measured for
-this inspection pipeline. A per-packet verdict watermark needs a custom inspector (Phase 1).
+The live gate is time-based: the hold is the verification-lag bound Delta (Theorem 2) measured for
+this inspection pipeline.
+
+Watermark (release-when-cleared) evaluation. When the replay carries inspection beacons
+(make_traffic.py --beacon-us) and the controller forwards the IDS alert for each beacon as {"wm": n},
+the gate also records, on its own clock:
+  * for every order: creation time, source, label, and the beacon it depends on (dep = last beacon
+    seen on this interface + 1: the order may depend on any frame that arrived before beacon dep);
+  * the arrival time of every watermark message and every invalidation;
+  * the first time each source address was seen.
+A watermark gate releases an order when a watermark >= dep has arrived and blocks it if its source was
+invalidated by then. Because orders are not sent anywhere, the decisions of every policy (time holds,
+watermark, watermark + new-flow settle) follow exactly from these recorded times; analyze_twohost.py
+evaluates them all on the same run (--events FILE).
 
   python3 gate.py --iface cons0 --sock /run/ssf-phase0/gate.sock --hold-us 2000 --every 1000 --log X
 """
@@ -24,6 +36,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pcapio import udp_view  # noqa: E402
+from make_traffic import parse_beacon  # noqa: E402
 
 ETH_P_ALL = 0x0003
 SOL_PACKET = 263
@@ -41,6 +54,7 @@ def main():
     ap.add_argument("--hold-us", type=float, default=2000.0)
     ap.add_argument("--every", type=int, default=1000, help="one benign order per this many frames")
     ap.add_argument("--log", required=True)
+    ap.add_argument("--events", default="", help="write order / watermark / invalidation times here (JSON)")
     a = ap.parse_args()
 
     p = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(ETH_P_ALL))
@@ -74,6 +88,12 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.update(v=True))
     signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
     n = 0
+    last_beacon = 0
+    beacon_seen = []      # (beacon n, arrival ns) on the data path
+    wm_log = []           # (watermark n, arrival ns)
+    inv_log = []          # (src, arrival ns)
+    first_seen = {}       # src -> first arrival ns
+    orders = []           # (created ns, src, tainted, dep)
 
     def release(now):
         while held and held[0][0] <= now:
@@ -97,7 +117,12 @@ def main():
             while True:
                 try:
                     m = json.loads(inv.recv(4096))
+                    if "wm" in m:
+                        wm_log.append((int(m["wm"]), now))
+                        st["watermarks"] += 1
+                        continue
                     invalid.setdefault(m["src_ip"], now)
+                    inv_log.append((m["src_ip"], now))
                     st["invalidations"] += 1
                 except (BlockingIOError, ValueError):
                     break
@@ -112,12 +137,23 @@ def main():
                 v = udp_view(fr)
                 if v is None or v[2] in skip or v[3] in skip:
                     continue
+                b = parse_beacon(fr)
+                if b is not None:
+                    last_beacon = b
+                    st["beacons"] += 1
+                    if a.events:
+                        beacon_seen.append((b, time.time_ns()))
+                    continue
                 n += 1
                 src = socket.inet_ntoa(v[0])
+                if a.events and src not in first_seen:
+                    first_seen[src] = now
                 tainted = src.startswith("10.66.")
                 if tainted or n % a.every == 0:
                     st["orders_tainted" if tainted else "orders_benign"] += 1
                     held.append((now + hold, now, src, tainted))
+                    if a.events:
+                        orders.append((time.time_ns(), src, tainted, last_beacon + 1))
             st["frames"] = n
         release(time.time_ns())
     release(1 << 62)
@@ -126,6 +162,10 @@ def main():
     st["af_packet_drops"] = drops
     with open(a.log, "w") as f:
         json.dump({"hold_us": a.hold_us, "every": a.every, "counts": dict(st), "tainted_orders": tainted_log}, f)
+    if a.events:
+        with open(a.events, "w") as f:
+            json.dump({"orders": orders, "watermarks": wm_log, "invalidations": inv_log,
+                       "beacons_seen": beacon_seen, "first_seen": first_seen}, f)
     if not a.inv_udp:
         os.unlink(a.sock)
 

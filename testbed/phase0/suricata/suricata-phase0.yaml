@@ -22,7 +22,11 @@ outputs:
       filetype: @EVETYPE@
       filename: @EVE@
       types:
-        - alert
+        - alert:
+            payload: no
+            payload-printable: yes
+            packet: no
+            metadata: no
   - stats:
       enabled: yes
       filename: stats.log

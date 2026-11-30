@@ -21,6 +21,7 @@
 #   DUT [labuser@192.0.2.37]   REMOTE_REPO [~/speculative-secure-forwarding-sim on server-2]
 #   A0 [eno1np0] A1 [eno2np1] B0 [eno1np0] B1 [eno2np1]  GATE_ADDR [192.0.2.5] GATE_PORT [9999]
 #   SPEED [1] HOLD_US [2000] EVERY [1000] PROBE_US [1000] IDS_THREADS [4] IDS_TPACKET [v3]
+#   RULES [ssf-phase0.rules] TAP_B0 [0] (see dut.sh)
 #   CPU_* : by default picked from the CPUs local to the NIC's NUMA node
 #   OUTROOT [testbed/twohost/runs]
 set -euo pipefail
@@ -32,6 +33,7 @@ A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B0=${B0:-eno1np0}; B1=${B1:-eno2np1}
 GATE_ADDR=${GATE_ADDR:-192.0.2.5}; GATE_PORT=${GATE_PORT:-9999}
 SPEED=${SPEED:-1}; HOLD_US=${HOLD_US:-2000}; EVERY=${EVERY:-1000}; PROBE_US=${PROBE_US:-1000}
 IDS_THREADS=${IDS_THREADS:-4}; IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
+RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}
 OUTROOT=${OUTROOT:-$HERE/runs}
 USR=${SUDO_USER:-$USER}
 CLK=/run/ssf-clock
@@ -73,7 +75,8 @@ if [ "$MODE" != calib ]; then
 else
   [ -f $CLK/phc2sys_A0.pid ] || { echo "run: sudo ./clock.sh local" >&2; exit 1; }
   # the calibration path must be one cable A0 -> A1 with server-2 off the path
-  c=$(rsh "cat /sys/class/net/$B0/carrier /sys/class/net/$B1/carrier" 2>/dev/null | tr -d '\n')
+  # an administratively down port has no readable carrier; count it as no link
+  c=$(rsh "for i in $B0 $B1; do cat /sys/class/net/\$i/carrier 2>/dev/null || echo 0; done" 2>/dev/null | tr -d '\n' || true)
   case "$c" in
     00) echo "calib: server-2 $B0 and $B1 have no link (off the path)" ;;
     "") echo "calib: could not reach server-2 to check its links; continuing" ;;
@@ -116,6 +119,7 @@ trap cleanup EXIT
 cat > "$RUN/config.json" <<J
 {"testbed":"two-server","mode":"$MODE","traffic":"$(basename "$PREFIX")","speed":$SPEED,"hold_us":$HOLD_US,"every":$EVERY,
  "probe_us":$PROBE_US,"ids_threads":$IDS_THREADS,"ids_tpacket":"$IDS_TPACKET","block_timeout_ms":$BLOCK_TIMEOUT_MS,
+ "rules":"$RULES","tap_b0":$TAP_B0,
  "a0":"$A0","a1":"$A1","b0":"$B0","b1":"$B1"}
 J
 "$HERE/tune.sh" show $A0 $A1 > "$RUN/tune_server1.txt" 2>&1 || true
@@ -126,7 +130,7 @@ if [ "$MODE" != calib ]; then
   echo "== server-2: dut.sh up $DUT_MODE" | tee "$RUN/run.log"
   dut_up=1
   rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 GATE=$GATE_ADDR:$GATE_PORT IDS_THREADS=$IDS_THREADS \
-       IDS_TPACKET=$IDS_TPACKET BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
+       IDS_TPACKET=$IDS_TPACKET BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS RULES=$RULES TAP_B0=$TAP_B0 ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
 fi
 
 ip link set "$A1" promisc on
@@ -136,7 +140,7 @@ cat /proc/net/softnet_stat > "$RUN/softnet_stat_before.txt"; cat /proc/interrupt
 FILTER="not udp port 319 and not udp port $GATE_PORT and not ether proto 0x88f7 and not arp"
 
 taskset -c "$CPU_GATE" python3 "$P0/gate.py" --iface "$A1" --inv-udp "$GATE_ADDR:$GATE_PORT" \
-  --skip-udp-ports "319,$GATE_PORT" --hold-us "$HOLD_US" --every "$EVERY" --log "$RUN/gate.json" &
+  --skip-udp-ports "319,$GATE_PORT" --hold-us "$HOLD_US" --every "$EVERY" --log "$RUN/gate.json" --events "$RUN/gate_events.json" &
 pids+=($!)
 taskset -c "$CPU_DUMP" tcpdump -Z root -i "$A0" -Q out -j host --time-stamp-precision=nano -B 524288 -s 0 \
   -w "$RUN/rep.pcap" "$FILTER" > "$RUN/tcpdump_rep.txt" 2>&1 &

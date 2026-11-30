@@ -108,3 +108,37 @@ def test_stall_events_groups_release_pattern():
     assert [e["first_seq"] for e in ev] == [40, 80]
     assert ev[0]["probes"] == 8 and ev[0]["peak_us"] == 8020.0 and ev[0]["probe_t_s"] == 0.04
     assert ev[0]["replay_offset_s"] is None
+
+
+def test_beacon_roundtrip():
+    sys.path.insert(0, os.path.join(os.path.dirname(TH), "phase0"))
+    import make_traffic as mt
+    tmpl = _probe_frame(3)  # any IPv4/UDP frame works as a template
+    for n in (1, 42, 9_999_999_999):
+        b = mt.make_beacon(tmpl, n)
+        assert mt.parse_beacon(b) == n
+        assert len(b) >= 60
+    assert mt.parse_beacon(tmpl) is None
+
+
+def test_gate_policies(tmp_path):
+    """Hand-built gate timeline: the watermark releases benign orders fast; a 5-frame detector lets the
+    watermark release early attack orders, and the new-flow settle of the hybrid blocks them."""
+    import analyze_twohost as at
+    ms = 1_000_000
+    first_seen = {"1.1.1.1": 0, "10.66.0.1": 1000 * ms}
+    orders = [[900 * ms, "1.1.1.1", False, 10]]
+    # attack frames at 1000, 1000.05 ... ms; detection (invalidation) arrives at 1000.5 ms
+    for k in range(5):
+        orders.append([1000 * ms + k * 50_000, "10.66.0.1", True, 20 + k])
+    wms = [[10, 900 * ms + 300_000]] + [[20 + k, 1000 * ms + k * 50_000 + 100_000] for k in range(5)]
+    ev = dict(orders=orders, watermarks=wms, invalidations=[["10.66.0.1", 1000 * ms + 500_000]],
+              beacons_seen=[], first_seen=first_seen)
+    json.dump(ev, open(tmp_path / "gate_events.json", "w"))
+    p = at.policies(str(tmp_path))
+    assert p["watermark"]["benign_delay_us"]["p50"] == 300.0
+    # every attack order is cleared 100 us after creation, before the invalidation at +500 us
+    assert p["watermark"]["tainted_released"] == 5
+    assert p["hold_2000us"]["tainted_blocked"] == 5
+    assert p["hybrid_1000us"]["tainted_blocked"] == 5
+    assert p["hold_0us"]["tainted_released"] == 5

@@ -73,3 +73,22 @@ def test_traffic_and_analyzer(tmp_path):
     assert r["attack"]["leaked_after_enforce"] == 0
     assert r["attack"]["bound_violations"] == 0
     assert abs(r["attack"]["detect_us"]["p50"] - 100.0) < 1e-6
+
+
+def test_traffic_beacons(tmp_path):
+    sys.path.insert(0, P0)
+    import make_traffic as mt
+    src = tmp_path / "src.pcap"
+    w = PcapWriter(str(src))
+    t0 = 1_700_000_000_000_000_000
+    for i in range(5000):
+        w.write(t0 + i * 200_000, _udp_frame(i, vlan=True))  # 1 s
+    w.close()
+    out = tmp_path / "tb"
+    subprocess.run([sys.executable, os.path.join(P0, "make_traffic.py"), str(src), "--duration", "1",
+                    "--episodes", "0", "--beacon-us", "100", "--out", str(out)], check=True, capture_output=True)
+    meta = json.load(open(str(out) + "_meta.json"))
+    ns = [mt.parse_beacon(f) for _, f in iter_frames(str(out) + ".pcap")]
+    ns = [n for n in ns if n is not None]
+    assert meta["beacons"] == len(ns) and 9990 <= len(ns) <= 10000
+    assert ns == sorted(ns) and ns[0] == 1  # in time order, numbered from 1
