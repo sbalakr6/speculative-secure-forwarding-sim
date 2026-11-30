@@ -18,13 +18,16 @@
 #                          record hardware RX stamps of the probes on B0 (probe_b0.csv). AF_PACKET taps see
 #                          a frame before tc ingress, so B0_rx - A0_tx is the inbound link alone.
 #              CPU_TAP [7]
+#              RSS1 [0]  1 = steer every flow on B0 to RX queue 0 (ethtool -X equal 1) so frames of all
+#                        flows reach the mirror and the IDS in arrival order. The inspection watermark needs
+#                        this: with several RX queues a beacon can overtake an earlier frame of another flow.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 P0=$HERE/../phase0
 B0=${B0:-eno1np0}; B1=${B1:-eno2np1}; GATE=${GATE:-192.0.2.5:9999}
 IDS_THREADS=${IDS_THREADS:-4}; CPU_IDS=${CPU_IDS:-2-5}; CPU_CTL=${CPU_CTL:-6}
 IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
-RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; CPU_TAP=${CPU_TAP:-7}
+RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; CPU_TAP=${CPU_TAP:-7}; RSS1=${RSS1:-0}
 SOCK=/run/ssf-twohost
 
 clear_dut() {
@@ -35,6 +38,11 @@ clear_dut() {
   tc qdisc del dev "$B1" clsact 2>/dev/null || true
   ip netns del ssf-ids 2>/dev/null || true
   ip link del dut_mir 2>/dev/null || true
+  # undo per-run NIC state: B0 hardware RX stamping (TAP_B0) slows every PTP-format probe through B0,
+  # the single-queue RSS table (RSS1) and the static neighbour entry for the gate
+  python3 "$HERE/probe.py" hwts --iface "$B0" --off > /dev/null 2>&1 || true
+  ethtool -X "$B0" default > /dev/null 2>&1 || true
+  ip neigh del "${GATE%%:*}" dev "$B1" 2>/dev/null || true
 }
 
 capture_block() {
@@ -82,6 +90,12 @@ up() {
   ethtool -S "$B1" > "$RUN/ethtool_B1_before.txt" 2>&1 || true
   kstate "$RUN" before
   ping -c 1 -W 1 -I "$B1" "${GATE%%:*}" > /dev/null 2>&1 || true   # resolve ARP before the run
+  # pin the gate's MAC: while a neighbour entry is being re-resolved the kernel queues only a few packets,
+  # and at 10,000 watermarks/s an invalidation can be dropped in that window
+  mac=$(ip neigh show "${GATE%%:*}" dev "$B1" | awk '/lladdr/ {print $3; exit}')
+  [ -n "$mac" ] && ip neigh replace "${GATE%%:*}" lladdr "$mac" dev "$B1" nud permanent
+  if [ "$RSS1" = 1 ]; then ethtool -X "$B0" equal 1; fi
+  ethtool -x "$B0" | head -4 > "$RUN/rss_B0.txt" 2>&1 || true
   case "$MODE" in
     calib) echo "calib: server-2 is not on the path (A0 cabled directly to A1)";;
     baseline)

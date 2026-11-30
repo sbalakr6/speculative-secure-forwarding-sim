@@ -21,7 +21,8 @@
 #   DUT [labuser@192.0.2.37]   REMOTE_REPO [~/speculative-secure-forwarding-sim on server-2]
 #   A0 [eno1np0] A1 [eno2np1] B0 [eno1np0] B1 [eno2np1]  GATE_ADDR [192.0.2.5] GATE_PORT [9999]
 #   SPEED [1] HOLD_US [2000] EVERY [1000] PROBE_US [1000] IDS_THREADS [4] IDS_TPACKET [v3]
-#   RULES [ssf-phase0.rules] TAP_B0 [0] (see dut.sh)
+#   RULES [ssf-phase0.rules] TAP_B0 [0] RSS1 [0] (see dut.sh; RSS1 also steers A1 to one RX queue so the
+#   gate sees beacons and data in wire order)
 #   CPU_* : by default picked from the CPUs local to the NIC's NUMA node
 #   OUTROOT [testbed/twohost/runs]
 set -euo pipefail
@@ -33,7 +34,7 @@ A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B0=${B0:-eno1np0}; B1=${B1:-eno2np1}
 GATE_ADDR=${GATE_ADDR:-192.0.2.5}; GATE_PORT=${GATE_PORT:-9999}
 SPEED=${SPEED:-1}; HOLD_US=${HOLD_US:-2000}; EVERY=${EVERY:-1000}; PROBE_US=${PROBE_US:-1000}
 IDS_THREADS=${IDS_THREADS:-4}; IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
-RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}
+RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; RSS1=${RSS1:-0}
 OUTROOT=${OUTROOT:-$HERE/runs}
 USR=${SUDO_USER:-$USER}
 CLK=/run/ssf-clock
@@ -99,6 +100,7 @@ cleanup() {
   for p in "${pids[@]}"; do kill -TERM "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
   ip link set "$A1" promisc off 2>/dev/null || true
+  [ "$RSS1" = 1 ] && ethtool -X "$A1" default 2>/dev/null || true
   if [ $dut_up = 1 ]; then
     rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 ./testbed/twohost/dut.sh down $RDIR" 2>&1 | tee -a "$RUN/run.log" || true
     mkdir -p "$RUN/dut"
@@ -119,7 +121,7 @@ trap cleanup EXIT
 cat > "$RUN/config.json" <<J
 {"testbed":"two-server","mode":"$MODE","traffic":"$(basename "$PREFIX")","speed":$SPEED,"hold_us":$HOLD_US,"every":$EVERY,
  "probe_us":$PROBE_US,"ids_threads":$IDS_THREADS,"ids_tpacket":"$IDS_TPACKET","block_timeout_ms":$BLOCK_TIMEOUT_MS,
- "rules":"$RULES","tap_b0":$TAP_B0,
+ "rules":"$RULES","tap_b0":$TAP_B0,"rss1":$RSS1,
  "a0":"$A0","a1":"$A1","b0":"$B0","b1":"$B1"}
 J
 "$HERE/tune.sh" show $A0 $A1 > "$RUN/tune_server1.txt" 2>&1 || true
@@ -130,10 +132,11 @@ if [ "$MODE" != calib ]; then
   echo "== server-2: dut.sh up $DUT_MODE" | tee "$RUN/run.log"
   dut_up=1
   rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 GATE=$GATE_ADDR:$GATE_PORT IDS_THREADS=$IDS_THREADS \
-       IDS_TPACKET=$IDS_TPACKET BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS RULES=$RULES TAP_B0=$TAP_B0 ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
+       IDS_TPACKET=$IDS_TPACKET BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS RULES=$RULES TAP_B0=$TAP_B0 RSS1=$RSS1 ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
 fi
 
 ip link set "$A1" promisc on
+[ "$RSS1" = 1 ] && ethtool -X "$A1" equal 1
 ethtool -S "$A0" > "$RUN/ethtool_A0_before.txt" 2>&1 || true
 ethtool -S "$A1" > "$RUN/ethtool_A1_before.txt" 2>&1 || true
 cat /proc/net/softnet_stat > "$RUN/softnet_stat_before.txt"; cat /proc/interrupts > "$RUN/interrupts_before.txt"

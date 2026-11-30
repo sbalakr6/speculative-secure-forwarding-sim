@@ -88,9 +88,10 @@ def parse_scm_timestamping(data):
     return v[0] * 1_000_000_000 + v[1], v[4] * 1_000_000_000 + v[5]
 
 
-def enable_hwts(iface):
-    """SIOCSHWTSTAMP: TX on, RX PTPv2 event filter. Returns the filter the driver actually applied."""
-    cfg = ctypes.create_string_buffer(struct.pack("iii", 0, HWTSTAMP_TX_ON, HWTSTAMP_FILTER_PTP_V2_EVENT), 12)
+def enable_hwts(iface, off=False):
+    """SIOCSHWTSTAMP: TX on, RX PTPv2 event filter (off=True: both off). Returns what the driver applied."""
+    cfg = ctypes.create_string_buffer(struct.pack("iii", 0, 0 if off else HWTSTAMP_TX_ON,
+                                                  0 if off else HWTSTAMP_FILTER_PTP_V2_EVENT), 12)
     ifr = bytearray(struct.pack("16sP", iface.encode(), ctypes.addressof(cfg)).ljust(40, b"\0"))
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -250,13 +251,14 @@ def main():
     r.add_argument("--ready", default="", help="file created once the socket is listening")
     h = sub.add_parser("hwts")
     h.add_argument("--iface", required=True)
+    h.add_argument("--off", action="store_true", help="switch hardware time stamping off again")
     a = ap.parse_args()
     if a.cmd == "tx":
         run_tx(a)
     elif a.cmd == "rx":
         run_rx(a)
     else:
-        print("tx_type=%d rx_filter=%d" % enable_hwts(a.iface))
+        print("tx_type=%d rx_filter=%d" % enable_hwts(a.iface, a.off))
 
 
 if __name__ == "__main__":

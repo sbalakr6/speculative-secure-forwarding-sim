@@ -45,6 +45,17 @@ SO_RCVBUFFORCE = 33
 PACKET_OUTGOING = 4
 
 
+def udp_rcvbuf_errors():
+    """Host-wide UDP RcvbufErrors counter (drops on full socket receive buffers)."""
+    try:
+        for line in open("/proc/net/snmp"):
+            if line.startswith("Udp:") and "RcvbufErrors" not in line:
+                return int(line.split()[5])
+    except (OSError, IndexError, ValueError):
+        pass
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iface", default="cons0")
@@ -67,6 +78,10 @@ def main():
     if a.inv_udp:
         h, _, port = a.inv_udp.rpartition(":")
         inv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            inv.setsockopt(socket.SOL_SOCKET, SO_RCVBUFFORCE, 1 << 25)
+        except OSError:
+            inv.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
         inv.bind((h, int(port)))
     else:
         if not a.sock:
@@ -79,6 +94,7 @@ def main():
     inv.setblocking(False)
     skip = {int(x) for x in a.skip_udp_ports.split(",") if x}
 
+    rcvbuf0 = udp_rcvbuf_errors()
     hold = int(a.hold_us * 1000)
     held = collections.deque()  # (release_ns, created_ns, src, tainted)
     invalid = {}
@@ -160,6 +176,7 @@ def main():
     raw = p.getsockopt(SOL_PACKET, PACKET_STATISTICS, 8)
     pk, drops = struct.unpack("II", raw)
     st["af_packet_drops"] = drops
+    st["udp_rcvbuf_errors_host"] = udp_rcvbuf_errors() - rcvbuf0
     with open(a.log, "w") as f:
         json.dump({"hold_us": a.hold_us, "every": a.every, "counts": dict(st), "tainted_orders": tainted_log}, f)
     if a.events:
