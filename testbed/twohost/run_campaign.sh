@@ -30,6 +30,11 @@ run1() { # phase tag mode prefix [VAR=value ...]
   else
     say "FAIL  $ph $tag (see $ph/$tag.log)"; tail -n 5 "$ROOT/$ph/$tag.log" >> "$LOG"
   fi
+  # compress the run's captures once summary.json exists (a full campaign is about 145 GB uncompressed)
+  local d; for d in "$ROOT/$ph"/2*/; do
+    [ -f "$d/summary.json" ] || continue
+    for f in "$d"*.pcap; do [ -f "$f" ] && nice zstd -q -T8 -3 --rm "$f"; done
+  done
   sleep 3
 }
 
