@@ -30,6 +30,26 @@ IDS_TPACKET=${IDS_TPACKET:-v3}; BLOCK_TIMEOUT_MS=${BLOCK_TIMEOUT_MS:-1}
 RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; CPU_TAP=${CPU_TAP:-7}; RSS1=${RSS1:-0}
 SOCK=/run/ssf-twohost
 
+# RSS1: move the RX queue 0 interrupt of each port to a CPU of its own (IRQ_CPU), so the single queue does
+# not share CPU 0 with housekeeping work. The previous affinity is restored afterwards.
+IRQ_CPU=${IRQ_CPU:-16}
+pin_q0() { # dev...
+  for d in "$@"; do
+    local irq; irq=$(awk -F: -v n="i40e-$d-TxRx-0" '$0 ~ n"$" {gsub(/ /, "", $1); print $1}' /proc/interrupts)
+    [ -n "$irq" ] || continue
+    cat /proc/irq/$irq/smp_affinity_list > "/run/ssf-irq-$d" 2>/dev/null
+    echo "$IRQ_CPU" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
+  done
+}
+unpin_q0() {
+  for d in "$@"; do
+    [ -f "/run/ssf-irq-$d" ] || continue
+    local irq; irq=$(awk -F: -v n="i40e-$d-TxRx-0" '$0 ~ n"$" {gsub(/ /, "", $1); print $1}' /proc/interrupts)
+    [ -n "$irq" ] && cat "/run/ssf-irq-$d" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
+    rm -f "/run/ssf-irq-$d"
+  done
+}
+
 clear_dut() {
   for f in "$SOCK"/*.pid; do [ -f "$f" ] && kill -INT "$(cat "$f")" 2>/dev/null || true; done
   sleep 2
@@ -42,6 +62,7 @@ clear_dut() {
   # the single-queue RSS table (RSS1) and the static neighbour entry for the gate
   python3 "$HERE/probe.py" hwts --iface "$B0" --off > /dev/null 2>&1 || true
   ethtool -X "$B0" default > /dev/null 2>&1 || true
+  unpin_q0 "$B0" "$B1"
   ip neigh del "${GATE%%:*}" dev "$B1" 2>/dev/null || true
 }
 
@@ -94,7 +115,7 @@ up() {
   # and at 10,000 watermarks/s an invalidation can be dropped in that window
   mac=$(ip neigh show "${GATE%%:*}" dev "$B1" | awk '/lladdr/ {print $3; exit}')
   [ -n "$mac" ] && ip neigh replace "${GATE%%:*}" lladdr "$mac" dev "$B1" nud permanent
-  if [ "$RSS1" = 1 ]; then ethtool -X "$B0" equal 1; fi
+  if [ "$RSS1" = 1 ]; then ethtool -X "$B0" equal 1; pin_q0 "$B0" "$B1"; fi
   ethtool -x "$B0" | head -4 > "$RUN/rss_B0.txt" 2>&1 || true
   case "$MODE" in
     calib) echo "calib: server-2 is not on the path (A0 cabled directly to A1)";;

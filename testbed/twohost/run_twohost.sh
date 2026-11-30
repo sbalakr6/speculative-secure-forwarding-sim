@@ -38,6 +38,26 @@ RULES=${RULES:-ssf-phase0.rules}; TAP_B0=${TAP_B0:-0}; RSS1=${RSS1:-0}
 OUTROOT=${OUTROOT:-$HERE/runs}
 USR=${SUDO_USER:-$USER}
 CLK=/run/ssf-clock
+
+# RSS1: move the RX queue 0 interrupt of each port to a CPU of its own (IRQ_CPU), so the single queue does
+# not share CPU 0 with housekeeping work. The previous affinity is restored afterwards.
+IRQ_CPU=${IRQ_CPU:-16}
+pin_q0() { # dev...
+  for d in "$@"; do
+    local irq; irq=$(awk -F: -v n="i40e-$d-TxRx-0" '$0 ~ n"$" {gsub(/ /, "", $1); print $1}' /proc/interrupts)
+    [ -n "$irq" ] || continue
+    cat /proc/irq/$irq/smp_affinity_list > "/run/ssf-irq-$d" 2>/dev/null
+    echo "$IRQ_CPU" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
+  done
+}
+unpin_q0() {
+  for d in "$@"; do
+    [ -f "/run/ssf-irq-$d" ] || continue
+    local irq; irq=$(awk -F: -v n="i40e-$d-TxRx-0" '$0 ~ n"$" {gsub(/ /, "", $1); print $1}' /proc/interrupts)
+    [ -n "$irq" ] && cat "/run/ssf-irq-$d" > /proc/irq/$irq/smp_affinity_list 2>/dev/null || true
+    rm -f "/run/ssf-irq-$d"
+  done
+}
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 
 DUT_MODE=$MODE
@@ -100,7 +120,7 @@ cleanup() {
   for p in "${pids[@]}"; do kill -TERM "$p" 2>/dev/null || true; done
   wait 2>/dev/null || true
   ip link set "$A1" promisc off 2>/dev/null || true
-  [ "$RSS1" = 1 ] && ethtool -X "$A1" default 2>/dev/null || true
+  if [ "$RSS1" = 1 ]; then ethtool -X "$A1" default 2>/dev/null || true; unpin_q0 "$A0" "$A1"; fi
   if [ $dut_up = 1 ]; then
     rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 ./testbed/twohost/dut.sh down $RDIR" 2>&1 | tee -a "$RUN/run.log" || true
     mkdir -p "$RUN/dut"
@@ -121,7 +141,7 @@ trap cleanup EXIT
 cat > "$RUN/config.json" <<J
 {"testbed":"two-server","mode":"$MODE","traffic":"$(basename "$PREFIX")","speed":$SPEED,"hold_us":$HOLD_US,"every":$EVERY,
  "probe_us":$PROBE_US,"ids_threads":$IDS_THREADS,"ids_tpacket":"$IDS_TPACKET","block_timeout_ms":$BLOCK_TIMEOUT_MS,
- "rules":"$RULES","tap_b0":$TAP_B0,"rss1":$RSS1,
+ "rules":"$RULES","irq_cpu":"${IRQ_CPU}","cpu_ids":"${CPU_IDS:-default}","tap_b0":$TAP_B0,"rss1":$RSS1,
  "a0":"$A0","a1":"$A1","b0":"$B0","b1":"$B1"}
 J
 "$HERE/tune.sh" show $A0 $A1 > "$RUN/tune_server1.txt" 2>&1 || true
@@ -132,11 +152,11 @@ if [ "$MODE" != calib ]; then
   echo "== server-2: dut.sh up $DUT_MODE" | tee "$RUN/run.log"
   dut_up=1
   rsh "cd $REMOTE_REPO && sudo -n env B0=$B0 B1=$B1 GATE=$GATE_ADDR:$GATE_PORT IDS_THREADS=$IDS_THREADS \
-       IDS_TPACKET=$IDS_TPACKET BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS RULES=$RULES TAP_B0=$TAP_B0 RSS1=$RSS1 ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
+       IDS_TPACKET=$IDS_TPACKET ${CPU_IDS:+CPU_IDS=$CPU_IDS} BLOCK_TIMEOUT_MS=$BLOCK_TIMEOUT_MS RULES=$RULES TAP_B0=$TAP_B0 RSS1=$RSS1 ./testbed/twohost/dut.sh up $DUT_MODE $RDIR" | tee -a "$RUN/run.log"
 fi
 
 ip link set "$A1" promisc on
-[ "$RSS1" = 1 ] && ethtool -X "$A1" equal 1
+if [ "$RSS1" = 1 ]; then ethtool -X "$A1" equal 1; pin_q0 "$A0" "$A1"; fi
 ethtool -S "$A0" > "$RUN/ethtool_A0_before.txt" 2>&1 || true
 ethtool -S "$A1" > "$RUN/ethtool_A1_before.txt" 2>&1 || true
 cat /proc/net/softnet_stat > "$RUN/softnet_stat_before.txt"; cat /proc/interrupts > "$RUN/interrupts_before.txt"
