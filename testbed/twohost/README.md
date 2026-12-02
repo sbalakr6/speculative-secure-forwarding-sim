@@ -10,7 +10,7 @@ Phase 1a runs the Phase 0 software (Suricata off-path IDS, containment controlle
 | Test NIC | Intel X710 (i40e), 2 ports | same |
 | Port 0 `eno1np0` | A0: replay out, probe TX | B0: in, tc forwarding, drop rules |
 | Port 1 `eno2np1` | A1: consumer in, gate, probe RX, PTP master | B1: out, PTP slave |
-| Management `eno3np2` | 192.0.2.36 | 192.0.2.37 |
+| Management `eno3np2` | `<server-1 management IP>` | `<server-2 management IP>` |
 
 ```
  server-1                                               server-2 (DUT)
@@ -53,10 +53,12 @@ Probes measure the path latency seen at the probe instants; they are a sample, n
    ```
    # on server-1
    ssh-keygen -t ed25519            # accept defaults
-   ssh-copy-id labuser@192.0.2.37
-   ssh labuser@192.0.2.37 true  # must not ask for a password
-   # on server-2 (lab machine only)
-   echo 'labuser ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/ssf-lab && sudo chmod 440 /etc/sudoers.d/ssf-lab
+   # add an SSH host alias so the scripts can reach server-2 as "server-2"
+   printf 'Host server-2\n  HostName <server-2 management IP>\n  User <your user>\n' >> ~/.ssh/config
+   ssh-copy-id server-2
+   ssh server-2 true                # must not ask for a password
+   # on server-2 (isolated lab machine only; remove after testing)
+   echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/ssf-lab && sudo chmod 440 /etc/sudoers.d/ssf-lab
    ```
 3. server-1: build the traffic file (only server-1 needs it).
    ```

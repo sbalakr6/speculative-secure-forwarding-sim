@@ -18,7 +18,7 @@
 # Controller times on server-2 are converted through the PTP-locked clocks (clock.sh start).
 #
 # Environment (defaults in brackets):
-#   DUT [labuser@192.0.2.37]   REMOTE_REPO [~/speculative-secure-forwarding-sim on server-2]
+#   DUT [server-2, an SSH host alias]   REMOTE_REPO [~/speculative-secure-forwarding-sim on server-2]
 #   A0 [eno1np0] A1 [eno2np1] B0 [eno1np0] B1 [eno2np1]  GATE_ADDR [192.0.2.5] GATE_PORT [9999]
 #   SPEED [1] HOLD_US [2000] EVERY [1000] PROBE_US [1000] IDS_THREADS [4] IDS_TPACKET [v3]
 #   RULES [ssf-phase0.rules] TAP_B0 [0] RSS1 [0] (see dut.sh; RSS1 also steers A1 to one RX queue so the
@@ -29,7 +29,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 P0=$HERE/../phase0
 MODE=${1:?mode}; PREFIX=$(realpath "${2:?traffic prefix}")
-DUT=${DUT:-labuser@192.0.2.37}; REMOTE_REPO=${REMOTE_REPO:-speculative-secure-forwarding-sim}
+DUT=${DUT:-server-2}; REMOTE_REPO=${REMOTE_REPO:-speculative-secure-forwarding-sim}
 A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B0=${B0:-eno1np0}; B1=${B1:-eno2np1}
 GATE_ADDR=${GATE_ADDR:-192.0.2.5}; GATE_PORT=${GATE_PORT:-9999}
 SPEED=${SPEED:-1}; HOLD_US=${HOLD_US:-2000}; EVERY=${EVERY:-1000}; PROBE_US=${PROBE_US:-1000}

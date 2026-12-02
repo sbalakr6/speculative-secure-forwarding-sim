@@ -1,4 +1,4 @@
-2026-11-30T14:49:41Z campaign start, data /home/labuser/ssf-data, root /home/labuser/speculative-secure-forwarding-sim/testbed/twohost/runs/campaign-20261130T144941Z
+2026-11-30T14:49:41Z campaign start, data ~/ssf-data, root ~/speculative-secure-forwarding-sim/testbed/twohost/runs/campaign-20261130T144941Z
 == server-1 phc2sys_A0.log
 phc2sys[52418.747]: eno1np0 sys offset        13 s2 freq  +11038 delay    595
 phc2sys[52418.809]: eno1np0 sys offset        11 s2 freq  +11040 delay    590

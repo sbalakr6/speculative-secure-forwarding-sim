@@ -15,9 +15,9 @@
 #   server-2 B1 PHC --phc2sys--> server-2 CLOCK_REALTIME            controller / Suricata timestamps
 # NTP is switched off on server-2 while the testbed clock runs, because phc2sys now steers that clock.
 #
-# Environment: DUT [labuser@192.0.2.37]  A0 [eno1np0] A1 [eno2np1] B1 [eno2np1]  LOCK_NS [1000]
+# Environment: DUT [server-2, an SSH host alias]  A0 [eno1np0] A1 [eno2np1] B1 [eno2np1]  LOCK_NS [1000]
 set -uo pipefail
-DUT=${DUT:-labuser@192.0.2.37}
+DUT=${DUT:-server-2}
 A0=${A0:-eno1np0}; A1=${A1:-eno2np1}; B1=${B1:-eno2np1}
 LOCK_NS=${LOCK_NS:-1000}; SETTLE_NS=${SETTLE_NS:-100}; SETTLE_N=${SETTLE_N:-10}
 D=/run/ssf-clock
