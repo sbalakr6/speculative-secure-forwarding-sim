@@ -26,7 +26,7 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 ## Must resolve before you press Submit
 
 1. **Rewrite the text in your own words.** The journal allows generative AI in writing only to improve readability and language. The draft was written with AI help, so the declaration in the manuscript is true only after you rewrite it. AI help with the code and figures is described in Section 7.1, which is where the policy expects research-tool use to be stated.
-2. **Every [CONFIRM] placeholder:** correspondence e-mail, competing-interest wording and employer approval, data availability (make the repository public with a Zenodo DOI, or "available on reasonable request"), the AI wording in Section 7.1, and the cover-letter date. Affiliation is set to Independent researcher, McHenry, IL, USA.
+2. **Every [CONFIRM] placeholder:** competing-interest wording and employer approval, data availability (make the repository public with a Zenodo DOI, or "available on reasonable request"), the AI wording in Section 7.1, and the cover-letter date. Affiliation is set to Independent researcher, Chicago, IL, USA; correspondence e-mail 123suresh@gmail.com.
 3. **Suggested reviewers:** several, with institutional e-mail addresses.
 4. **Not under review elsewhere:** the manuscript was never submitted to JNCA; keep it that way while it is with Computers & Security.
 
