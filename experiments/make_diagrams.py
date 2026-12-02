@@ -96,6 +96,7 @@ def ssf_flow():
         ax.add_patch(FancyBboxPatch((x, 0.12), 0.32, 0.22, boxstyle="round,pad=0.01", fc=fc, ec=EDGE, lw=0.8))
         ax.text(x + 0.42, 0.23, lab, va="center", fontsize=8.5)
     fig.savefig(os.path.join(FIG, "ssf_flow.png"), dpi=170, bbox_inches="tight")
+    fig.savefig(os.path.join(FIG, "ssf_flow.pdf"), bbox_inches="tight")
     plt.close(fig)
 
 
@@ -142,6 +143,7 @@ def eval_pipeline():
         ax.add_patch(FancyBboxPatch((x, 0.35), 0.32, 0.22, boxstyle="round,pad=0.01", fc=fc, ec=EDGE, lw=0.8))
         ax.text(x + 0.42, 0.46, lab, va="center", fontsize=9)
     fig.savefig(os.path.join(FIG, "eval_pipeline.png"), dpi=170, bbox_inches="tight")
+    fig.savefig(os.path.join(FIG, "eval_pipeline.pdf"), bbox_inches="tight")
     plt.close(fig)
 
 

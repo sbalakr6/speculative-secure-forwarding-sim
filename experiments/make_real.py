@@ -111,6 +111,7 @@ def main():
                                  thm2_holds=bool(lag.loc[gb, "lag"] <= lag.loc[gb, "bnd"] + 1e-9)))
         o += [md(pd.DataFrame(rows), "{:.3f}"), ""]
     fig.tight_layout(); fig.savefig(os.path.join(FIG, "real_md_p99_vs_gbps.png"), dpi=150)
+    fig.savefig(os.path.join(FIG, "real_md_p99_vs_gbps.pdf"))  # vector copy for journal submission
     with open(os.path.join(RES, "REAL_RESULTS.md"), "w") as fh:
         fh.write("\n".join(o))
     print("wrote", os.path.join(RES, "REAL_RESULTS.md"))

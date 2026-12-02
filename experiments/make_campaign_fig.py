@@ -76,6 +76,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     p = os.path.join(OUT, "testbed_campaign.png")
     fig.savefig(p, dpi=200)
+    fig.savefig(p[:-4] + ".pdf")  # vector copy for journal submission
     print("wrote", p)
 
 

@@ -1,0 +1,7 @@
+Highlights
+
+- Forwards market data at once and inspects mirrored copies off the critical path
+- Network-calculus bound caps per-flow exposure; a backlog guard keeps it under floods
+- Bounds held in 82,609 simulated attack episodes on real timing from five venues
+- Five-venue 10GbE testbed: SSF adds 0.6 µs median latency vs 7 µs for inline IDS
+- Watermark gate blocked all single-frame taint but under half of multi-frame taint
