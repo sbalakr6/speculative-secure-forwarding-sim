@@ -1,35 +1,39 @@
 # Computers & Security submission checklist: SSF manuscript
 
-Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Length Article. Submission system: Editorial Manager, reached from "Submit your article" on the journal home page. Requirements below are from the [Guide for Authors](https://www.sciencedirect.com/journal/computers-and-security/publish/guide-for-authors), checked 2 Dec 2026.
+Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Length Article. Submission system: Editorial Manager, reached from "Submit your article" on the journal home page. Requirements below are from the [Guide for Authors](https://www.sciencedirect.com/journal/computers-and-security/publish/guide-for-authors), checked 2 Dec 2026 and rechecked 3 Dec 2026 against the ported manuscript (author's 3 Dec rewrite).
 
-## Where the manuscript stands
+## Where the manuscript stands (3 Dec 2026)
 
-| Requirement (Guide for Authors) | Status in `paper/cose/` |
-|---|---|
-| Scope: computer and network security, practical value to practitioners; cryptology (incl. digital watermarking) excluded | Fits: intrusion prevention and DPI for trading networks. "Watermark" here means a sequence-number progress marker; Section 5.4 and the cover letter say so explicitly |
-| Usual length 5,000-10,000 words | About 9,960 words from Introduction to the end of the Conclusion (tables and captions included), plus 579 words of references |
-| Abstract, stands alone, no citations | 249 words, no citations |
-| 5-10 keywords, no plurals, no "and"/"of" terms | 8 keywords |
-| Highlights: separate editable file, "Highlights" in the file name, 3-5 bullets, max 85 characters each | `SSF-Highlights.docx`, 5 bullets, 79-84 characters |
-| Graphical abstract | Optional; not prepared |
-| References: any consistent style at first submission | Author-year (elsarticle-harv), DOIs included |
-| Figures: vector PDF/EPS, or TIFF/JPG of at least 300 dpi | All four figures are now vector PDFs drawn from the same code as the PNGs |
-| Single anonymized review | Author name stays on the title page |
-| Biographical sketch, 50-100 words | Added at the end; the author's text, exactly 100 words (at the limit, so any addition needs a matching cut) |
-| CRediT statement | Present |
-| Declaration of competing interest | Confirmed and approved; text in manuscript. Must also be generated with Elsevier's declarations tool (.docx) and uploaded at "Attach Files" |
-| Data statement | Points to https://github.com/sbalakr6/speculative-secure-forwarding-sim; the repository must be public before submission |
-| Generative AI declaration before the References, in the prescribed wording | Present; discloses Perplexity Computer for the initial draft and Grammarly for language (3 Dec) |
-| Suggested reviewers: several names with institutional e-mails, no collaborators in the last 3 years, not editorial board, diverse regions | Not in the cover letter; enter them in Editorial Manager |
-| Publishing option | Subscription: no publication fee. Open access would cost USD 3,310 ([open access options](https://www.sciencedirect.com/journal/computers-and-security/publish/open-access-options)). Choose subscription in Editorial Manager |
+| Requirement (Guide for Authors) | Status | Result |
+|---|---|---|
+| Scope: computer and network security; cryptology and digital watermarking excluded | Intrusion prevention and DPI for trading networks; Section 5.4 and the cover letter say "watermark" is a sequence-number marker | Pass |
+| Usual length 5,000-10,000 words (the guide does not say whether tables count) | 7,808 words of prose from Introduction to Conclusion; 11,392 if the eight tables and captions are counted; 578 words of references | Pass on prose. "Usual size" is guidance, not a hard limit |
+| Abstract stands alone, no citations, uncommon abbreviations defined | 265 words, no citations; "p99" replaced with "99th-percentile" | Pass (no word limit stated) |
+| 5-10 keywords, no plurals, no "and"/"of" | 8 keywords | Pass |
+| Highlights: separate editable file named "Highlights", 3-5 bullets, max 85 characters | `SSF-Highlights.docx`, 5 bullets, 79-84 characters; "inline IDS" corrected to "inline IPS" (Suricata ran in IPS mode) | Pass |
+| Title page: names, affiliation where the work was done, corresponding author, e-mail | Independent researcher, Chicago, IL, USA; e-mail and ORCID in the footnote | Pass. The guide asks for a full postal address; Editorial Manager collects it, and you may add a street address if you want |
+| Figures: vector PDF/EPS with embedded fonts, captions below, placed near the text | Four vector PDFs, all fonts embedded | Pass |
+| References: any consistent style at first submission | Author-year, DOIs; every cited key is in the .bib and every .bib entry is cited; no undefined references in the build | Pass |
+| Single anonymized review | Author name on the title page | Pass |
+| Biographical sketch, 50-100 words | Was 102 words after the rewrite; now 99 ("pioneering", "A researcher") | Pass |
+| CRediT statement | Present | Pass |
+| Declaration of competing interest | Approved text in the manuscript | Pass in the manuscript. Still to do: generate the .docx with Elsevier's declarations tool and upload it at "Attach Files" |
+| Data statement | Links to https://github.com/sbalakr6/speculative-secure-forwarding-sim (public) | Pass |
+| Generative AI declaration, own section before the References, template sentence | Present before the References, now in the template form ("used ... in order to ... After using these tools/services ..."); discloses Perplexity Computer for the initial draft and Grammarly for language | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
+| AI use in research tools (code, figures) | Section 7.1 | Pass |
+| Cover letter | Final, dated 02-Dec-2026; numbers and claims match the ported text | Pass |
+| Suggested reviewers: several, institutional e-mails, no collaborators in 3 years, not editorial board, diverse regions | Not prepared | Open: enter in Editorial Manager |
+| Publishing option | Subscription, no fee (open access would be USD 3,310) | Choose subscription in Editorial Manager |
 
 ## Must resolve before you press Submit
 
-1. **Rewrite the text in your own words.** The journal allows generative AI in writing only to improve readability and language. The draft was written with AI help, so the declaration in the manuscript is true only after you rewrite it. AI help with the code and figures is described in Section 7.1, which is where the policy expects research-tool use to be stated.
-2. **Make the repository public** (the data statement links to it), after replacing the lab addresses and server setup notes.
-3. **[CONFIRM] placeholders:** none left in the manuscript. The prose is the author's 3 Dec rewrite; the author should read the final AI declaration once more before submitting. The cover letter is final (dated 02-Dec-2026) and the competing-interest statement is confirmed. Affiliation is set to Independent researcher, Chicago, IL, USA; correspondence e-mail 123suresh@gmail.com.
-4. **Suggested reviewers:** several, with institutional e-mail addresses, entered in Editorial Manager.
-5. **Not under review elsewhere:** the manuscript was never submitted to JNCA; keep it that way while it is with Computers & Security.
+1. **Read the AI declaration once more** and confirm you are content with it.
+2. **Generate the competing-interest .docx** with Elsevier's declarations tool, using the text below, and upload it unconverted.
+3. **Suggested reviewers:** several, with institutional e-mail addresses, entered in Editorial Manager.
+4. **Repository history:** current files no longer contain lab addresses, but older commits still do. Rewrite the history or accept this before reviewers look at the repository.
+5. **Not under review elsewhere:** keep it that way while the manuscript is with Computers & Security.
+
+Done since 2 Dec: text rewritten in the author's own words (6% near-verbatim) and ported to LaTeX; repository made public; all [CONFIRM] placeholders resolved.
 
 ## Files to upload in Editorial Manager
 
