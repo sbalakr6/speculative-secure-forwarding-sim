@@ -19,9 +19,9 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 | CRediT statement | Present | Pass |
 | Declaration of competing interest | Approved text in the manuscript | Pass in the manuscript. Still to do: generate the .docx with Elsevier's declarations tool and upload it at "Attach Files" |
 | Data statement | Links to https://github.com/sbalakr6/speculative-secure-forwarding-sim (public) | Pass |
-| Generative AI declaration, own section before the References, template sentence | Present before the References, now in the template form ("used ... in order to ... After using these tools/services ..."); author's wording (3 Dec): Perplexity Computer for the initial draft and for readability and language | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
+| Generative AI declaration, own section before the References, template sentence | Present before the References, author's wording (3 Dec): Perplexity Computer for the initial draft and for readability and language | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
 | AI use in research tools (code, figures) | Section 7.1 | Pass |
-| Cover letter | Final, dated 02-Dec-2026; numbers and claims match the ported text | Pass |
+| Cover letter | Final, dated 03-Dec-2026; numbers and claims match; notes that suggested reviewers are in the submission system | Pass. Change the date if you submit on a later day |
 | Suggested reviewers: several, institutional e-mails, no collaborators in 3 years, not editorial board, diverse regions | Four prepared (kept private, not in this repository); none on the editorial board | Ready: confirm no conflicts, then enter in Editorial Manager |
 | Publishing option | Subscription, no fee (open access would be USD 3,310) | Choose subscription in Editorial Manager |
 
