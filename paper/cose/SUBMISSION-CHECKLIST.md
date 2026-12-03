@@ -22,14 +22,14 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 | Generative AI declaration, own section before the References, template sentence | Present before the References, now in the template form ("used ... in order to ... After using these tools/services ..."); discloses Grammarly for language and Perplexity Computer for the repository code and an early text draft | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
 | AI use in research tools (code, figures) | Section 7.1 | Pass |
 | Cover letter | Final, dated 02-Dec-2026; numbers and claims match the ported text | Pass |
-| Suggested reviewers: several, institutional e-mails, no collaborators in 3 years, not editorial board, diverse regions | Not prepared | Open: enter in Editorial Manager |
+| Suggested reviewers: several, institutional e-mails, no collaborators in 3 years, not editorial board, diverse regions | Four prepared (kept private, not in this repository); none on the editorial board | Ready: confirm no conflicts, then enter in Editorial Manager |
 | Publishing option | Subscription, no fee (open access would be USD 3,310) | Choose subscription in Editorial Manager |
 
 ## Must resolve before you press Submit
 
 1. **AI declaration:** updated 3 Dec to add the repository code; the early-draft disclosure is kept.
 2. **Generate the competing-interest .docx** with Elsevier's declarations tool, using the text below, and upload it unconverted.
-3. **Suggested reviewers:** several, with institutional e-mail addresses, entered in Editorial Manager.
+3. **Suggested reviewers:** entries ready (kept outside the public repository). Confirm no conflicts, then enter them in Editorial Manager. Do not e-mail the reviewers.
 4. **Repository history:** done 3 Dec. All commits rewritten; lab management and link addresses replaced with RFC 5737 documentation addresses and the lab login replaced with `labuser`. Commit hashes changed.
 5. **Not under review elsewhere:** keep it that way while the manuscript is with Computers & Security.
 
