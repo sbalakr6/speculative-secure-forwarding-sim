@@ -11,7 +11,7 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 | Abstract stands alone, no citations, uncommon abbreviations defined | 265 words, no citations; "p99" replaced with "99th-percentile" | Pass (no word limit stated) |
 | 5-10 keywords, no plurals, no "and"/"of" | 8 keywords | Pass |
 | Highlights: separate editable file named "Highlights", 3-5 bullets, max 85 characters | `SSF-Highlights.docx`, 5 bullets, 79-84 characters; "inline IDS" corrected to "inline IPS" (Suricata ran in IPS mode) | Pass |
-| Title page: names, affiliation where the work was done, corresponding author, e-mail | Independent researcher, Chicago, IL, USA; e-mail and ORCID in the footnote | Pass. The guide asks for a full postal address; Editorial Manager collects it, and you may add a street address if you want |
+| Title page: names, affiliation where the work was done, corresponding author, e-mail | Independent researcher, 264 Pembrook Ln, Mundelein, IL 60060, USA; e-mail and ORCID in the footnote | Pass |
 | Figures: vector PDF/EPS with embedded fonts, captions below, placed near the text | Four vector PDFs, all fonts embedded | Pass |
 | References: any consistent style at first submission | Author-year, DOIs; every cited key is in the .bib and every .bib entry is cited; no undefined references in the build | Pass |
 | Single anonymized review | Author name on the title page | Pass |
@@ -19,7 +19,7 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 | CRediT statement | Present | Pass |
 | Declaration of competing interest | Approved text in the manuscript | Pass in the manuscript. Still to do: generate the .docx with Elsevier's declarations tool and upload it at "Attach Files" |
 | Data statement | Links to https://github.com/sbalakr6/speculative-secure-forwarding-sim (public) | Pass |
-| Generative AI declaration, own section before the References, template sentence | Present before the References, now in the template form ("used ... in order to ... After using these tools/services ..."); discloses Perplexity Computer for the initial draft and Grammarly for language | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
+| Generative AI declaration, own section before the References, template sentence | Present before the References, now in the template form ("used ... in order to ... After using these tools/services ..."); discloses Grammarly for language and Perplexity Computer for the repository code and an early text draft | Present. Note: the policy allows AI in writing only for readability and language, so the editor may ask about the drafting disclosure |
 | AI use in research tools (code, figures) | Section 7.1 | Pass |
 | Cover letter | Final, dated 02-Dec-2026; numbers and claims match the ported text | Pass |
 | Suggested reviewers: several, institutional e-mails, no collaborators in 3 years, not editorial board, diverse regions | Not prepared | Open: enter in Editorial Manager |
@@ -27,10 +27,10 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 
 ## Must resolve before you press Submit
 
-1. **Read the AI declaration once more** and confirm you are content with it.
+1. **AI declaration:** updated 3 Dec to add the repository code; the early-draft disclosure is kept.
 2. **Generate the competing-interest .docx** with Elsevier's declarations tool, using the text below, and upload it unconverted.
 3. **Suggested reviewers:** several, with institutional e-mail addresses, entered in Editorial Manager.
-4. **Repository history:** current files no longer contain lab addresses, but older commits still do. Rewrite the history or accept this before reviewers look at the repository.
+4. **Repository history:** done 3 Dec. All commits rewritten; lab management and link addresses replaced with RFC 5737 documentation addresses and the lab login replaced with `labuser`. Commit hashes changed.
 5. **Not under review elsewhere:** keep it that way while the manuscript is with Computers & Security.
 
 Done since 2 Dec: text rewritten in the author's own words (6% near-verbatim) and ported to LaTeX; repository made public; all [CONFIRM] placeholders resolved.
