@@ -19,7 +19,7 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 | CRediT statement | Present |
 | Declaration of competing interest | Confirmed and approved; text in manuscript. Must also be generated with Elsevier's declarations tool (.docx) and uploaded at "Attach Files" |
 | Data statement | Points to https://github.com/sbalakr6/speculative-secure-forwarding-sim; the repository must be public before submission |
-| Generative AI declaration before the References, in the prescribed wording | Present, in the journal's wording; see the warning below |
+| Generative AI declaration before the References, in the prescribed wording | Present; discloses Perplexity Computer for the initial draft and Grammarly for language (3 Dec) |
 | Suggested reviewers: several names with institutional e-mails, no collaborators in the last 3 years, not editorial board, diverse regions | Not in the cover letter; enter them in Editorial Manager |
 | Publishing option | Subscription: no publication fee. Open access would cost USD 3,310 ([open access options](https://www.sciencedirect.com/journal/computers-and-security/publish/open-access-options)). Choose subscription in Editorial Manager |
 
@@ -27,7 +27,7 @@ Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Len
 
 1. **Rewrite the text in your own words.** The journal allows generative AI in writing only to improve readability and language. The draft was written with AI help, so the declaration in the manuscript is true only after you rewrite it. AI help with the code and figures is described in Section 7.1, which is where the policy expects research-tool use to be stated.
 2. **Make the repository public** (the data statement links to it), after replacing the lab addresses and server setup notes.
-3. **Remaining [CONFIRM] placeholders:** the AI-assistance wording in Section 7.1 and the AI declaration. The cover letter is final (dated 02-Dec-2026) and the competing-interest statement is confirmed. Affiliation is set to Independent researcher, Chicago, IL, USA; correspondence e-mail 123suresh@gmail.com.
+3. **[CONFIRM] placeholders:** none left in the manuscript. The prose is the author's 3 Dec rewrite; the author should read the final AI declaration once more before submitting. The cover letter is final (dated 02-Dec-2026) and the competing-interest statement is confirmed. Affiliation is set to Independent researcher, Chicago, IL, USA; correspondence e-mail 123suresh@gmail.com.
 4. **Suggested reviewers:** several, with institutional e-mail addresses, entered in Editorial Manager.
 5. **Not under review elsewhere:** the manuscript was never submitted to JNCA; keep it that way while it is with Computers & Security.
 
