@@ -2,6 +2,10 @@
 
 Journal: Computers & Security (Elsevier, ISSN 0167-4048). Article type: Full Length Article. Submission system: Editorial Manager, reached from "Submit your article" on the journal home page. Requirements below are from the [Guide for Authors](https://www.sciencedirect.com/journal/computers-and-security/publish/guide-for-authors), checked 2 Dec 2026 and rechecked 3 Dec 2026 against the ported manuscript (author's 3 Dec rewrite).
 
+## Submitted
+
+Submitted to Computers & Security on 3 Dec 2026 at 18:04 CST through the new Editorial Manager portal, as a Full Length Article, subscription route, with the SSRN preprint question answered by the author. Manuscript number: [pending confirmation e-mail]. The portal had no reviewer-suggestion step, so suggested reviewers were listed in the cover letter. To do: sign in from the confirmation e-mail, and update the account address from Chicago to 264 Pembrook Ln, Mundelein, IL 60060.
+
 ## Where the manuscript stands (3 Dec 2026)
 
 | Requirement (Guide for Authors) | Status | Result |
